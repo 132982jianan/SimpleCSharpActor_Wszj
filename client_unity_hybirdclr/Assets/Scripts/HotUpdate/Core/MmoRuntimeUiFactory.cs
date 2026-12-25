@@ -540,7 +540,7 @@ namespace SimpleRustActor.HotUpdate.Core
             blockerRect.offsetMax = Vector2.zero;
             blocker.GetComponent<Image>().color = new Color(0.02f, 0.04f, 0.08f, 0.56f);
 
-            GameObject card = CreatePanel(root.transform, "WaitingCard", new Vector2(320f, 84f), ColCardBg);
+            GameObject card = CreatePanel(root.transform, "WaitingCard", new Vector2(320f, 84f), ColCard);
             Text tipText = CreateText(card.transform, "TipText", "请稍候...", 16, ColGold, Vector2.zero, new Vector2(290f, 52f));
             collector.SetEntry(UIRefKeyConst.Waiting.TipText, tipText);
             return root;
