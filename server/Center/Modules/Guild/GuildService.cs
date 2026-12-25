@@ -10,91 +10,13 @@ using Rpc;
 namespace Center.Modules.Guild;
 
 /*
- 功能：Center 公会领域对外唯一服务入口，采用两层 Actor 分流：
- 1. 捐献、科技升级、任免职位(4)、修改公告(5)、转让会长(6) 等单公会内部操作直连 GuildActor(GuildId) 高并发执行；
- 2. 列表、创会、入会、退会/解散、审批通过(1)/拒绝(2)/踢人(3) 等涉及区服索引、人数上限与防多人并发同意的操作串行进入 GuildMgrActor(SectorId)。
+ 功能：Center 单公会领域对外唯一服务入口（仅管理 GuildActor(GuildId)），高并发处理捐献、科技升级、内部管理(4/5/6)以及来自 GuildMgrService 的底层公会变更提交。
  */
 public sealed class GuildService : IService
 {
     [Inject] private ActorManager _actorManager = null!;
     [Inject] private CenterPlayerInfoService _playerMgrService = null!;
     [Inject] private GuildManager _guildManager = null!;
-
-    /*
-     功能：（CenterRpcImpl -> Center.GuildMgrActor）向目标区服 GuildMgrActor 发起查询公会列表请求。
-     */
-    public async Task<CenterGuildListAnswer> GuildListAsync(CenterGuildListAsk listAsk)
-    {
-        var sectorId = Math.Max(1, listAsk.SectorId);
-        var answer = await _actorManager.CallProtoAsync<GuildMgrActorId, GuildMgrActorState, CenterGuildListAsk, CenterGuildListAnswer>(
-            new GuildMgrActorId(sectorId),
-            listAsk);
-        return answer ?? new CenterGuildListAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
-    }
-
-    /*
-     功能：（CenterRpcImpl -> Center.GuildMgrActor）向目标区服 GuildMgrActor 发起串行创建公会请求。
-     */
-    public async Task<CenterGuildCreateAnswer> GuildCreateAsync(CenterGuildCreateAsk createAsk)
-    {
-        var sectorId = Math.Max(1, createAsk.SectorId);
-        var answer = await _actorManager.CallProtoAsync<GuildMgrActorId, GuildMgrActorState, CenterGuildCreateAsk, CenterGuildCreateAnswer>(
-            new GuildMgrActorId(sectorId),
-            createAsk);
-        return answer ?? new CenterGuildCreateAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
-    }
-
-    /*
-     功能：（CenterRpcImpl -> Center.GuildMgrActor）向目标区服 GuildMgrActor 发起串行加入公会请求。
-     */
-    public async Task<CenterGuildJoinAnswer> GuildJoinAsync(CenterGuildJoinAsk joinAsk)
-    {
-        var sectorId = Math.Max(1, joinAsk.SectorId);
-        var answer = await _actorManager.CallProtoAsync<GuildMgrActorId, GuildMgrActorState, CenterGuildJoinAsk, CenterGuildJoinAnswer>(
-            new GuildMgrActorId(sectorId),
-            joinAsk);
-        return answer ?? new CenterGuildJoinAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
-    }
-
-    /*
-     功能：（CenterRpcImpl -> Center.GuildMgrActor）向目标区服 GuildMgrActor 发起串行退会或解散公会请求。
-     */
-    public async Task<CenterGuildLeaveAnswer> GuildLeaveAsync(CenterGuildLeaveAsk leaveAsk)
-    {
-        var sectorId = Math.Max(1, leaveAsk.SectorId);
-        var answer = await _actorManager.CallProtoAsync<GuildMgrActorId, GuildMgrActorState, CenterGuildLeaveAsk, CenterGuildLeaveAnswer>(
-            new GuildMgrActorId(sectorId),
-            leaveAsk);
-        return answer ?? new CenterGuildLeaveAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
-    }
-
-    /*
-     功能：（CenterRpcImpl -> Center.GuildActor / Center.GuildMgrActor）按操作类型分流：任免(4)/改公告(5)/转让会长(6)直连 GuildActor 高并发执行，审批(1/2)/踢人(3)串行进入 GuildMgrActor。
-     */
-    public async Task<CenterGuildManageAnswer> GuildManageAsync(CenterGuildManageAsk manageAsk)
-    {
-        var actionType = manageAsk.Req?.ActionType ?? 0;
-        if (actionType is 4 or 5 or 6)
-        {
-            var playerInfo = await _playerMgrService.GetPlayerInfoAsync(manageAsk.RoleId);
-            var guildId = playerInfo?.GuildId ?? 0L;
-            if (guildId <= 0L)
-            {
-                return new CenterGuildManageAnswer { Ok = false, ErrorCode = (int)ErrorCode.GuildNotJoined, Message = "当前未加入公会" };
-            }
-
-            var internalAnswer = await _actorManager.CallProtoAsync<GuildActorId, GuildActorState, CenterGuildManageAsk, CenterGuildManageAnswer>(
-                new GuildActorId(guildId),
-                manageAsk);
-            return internalAnswer ?? new CenterGuildManageAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
-        }
-
-        var sectorId = Math.Max(1, manageAsk.SectorId);
-        var membershipAnswer = await _actorManager.CallProtoAsync<GuildMgrActorId, GuildMgrActorState, CenterGuildManageAsk, CenterGuildManageAnswer>(
-            new GuildMgrActorId(sectorId),
-            manageAsk);
-        return membershipAnswer ?? new CenterGuildManageAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
-    }
 
     /*
      功能：（CenterRpcImpl -> Center.GuildActor）通过玩家缓存无锁定位所属 GuildId，直连 GuildActor 高并发执行公会捐献。
@@ -132,52 +54,93 @@ public sealed class GuildService : IService
         return answer ?? new CenterGuildTechUpgradeAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
     }
 
-    ////////// GuildMgrActor 邮箱回调 //////////
-
     /*
-     功能：（Center.GuildMgrActor 邮箱内）受理公会列表查询消息，并发汇总各 GuildActor 最新快照。
+     功能：（CenterRpcImpl -> Center.GuildActor）通过玩家缓存无锁定位所属 GuildId，直连 GuildActor 高并发执行单公会内部管理（4=任命职位、5=修改公告、6=转让会长）。
      */
-    public Task<CenterGuildListAnswer> HandleGuildListAsync(GuildMgrActor guildMgrActor, CenterGuildListAsk listAsk)
+    public async Task<CenterGuildManageAnswer> GuildInternalManageAsync(CenterGuildManageAsk manageAsk)
     {
-        return _guildManager.HandleGuildListAsync(guildMgrActor, listAsk);
+        var playerInfo = await _playerMgrService.GetPlayerInfoAsync(manageAsk.RoleId);
+        var guildId = playerInfo?.GuildId ?? 0L;
+        if (guildId <= 0L)
+        {
+            return new CenterGuildManageAnswer { Ok = false, ErrorCode = (int)ErrorCode.GuildNotJoined, Message = "当前未加入公会" };
+        }
+
+        var answer = await _actorManager.CallProtoAsync<GuildActorId, GuildActorState, CenterGuildManageAsk, CenterGuildManageAnswer>(
+            new GuildActorId(guildId),
+            manageAsk);
+        return answer ?? new CenterGuildManageAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "公会服务繁忙" };
     }
 
     /*
-     功能：（Center.GuildMgrActor 邮箱内）受理创建公会消息，串行校验唯一性后协调 GuildActor 建会。
+     功能：（Center.GuildMgrService -> Center.GuildActor）初始化新建公会文档并落库。
      */
-    public Task<CenterGuildCreateAnswer> HandleGuildCreateAsync(GuildMgrActor guildMgrActor, CenterGuildCreateAsk createAsk)
+    public Task<GuildCreateInitAnswer?> CreateGuildInitAsync(GuildCreateInitAsk createInitAsk)
     {
-        return _guildManager.HandleGuildCreateAsync(guildMgrActor, createAsk);
+        return _actorManager.CallProtoAsync<GuildActorId, GuildActorState, GuildCreateInitAsk, GuildCreateInitAnswer>(
+            new GuildActorId(createInitAsk.GuildId),
+            createInitAsk);
     }
 
     /*
-     功能：（Center.GuildMgrActor 邮箱内）受理加入公会消息，串行校验归属与人数上限后协调 GuildActor 入会。
+     功能：（Center.GuildMgrService -> Center.GuildActor）向指定公会加入新成员。
      */
-    public Task<CenterGuildJoinAnswer> HandleGuildJoinAsync(GuildMgrActor guildMgrActor, CenterGuildJoinAsk joinAsk)
+    public Task<GuildJoinMemberAnswer?> JoinGuildMemberAsync(long guildId, long roleId)
     {
-        return _guildManager.HandleGuildJoinAsync(guildMgrActor, joinAsk);
+        return _actorManager.CallProtoAsync<GuildActorId, GuildActorState, GuildJoinMemberAsk, GuildJoinMemberAnswer>(
+            new GuildActorId(guildId),
+            new GuildJoinMemberAsk { RoleId = roleId });
     }
 
     /*
-     功能：（Center.GuildMgrActor 邮箱内）受理退出或解散公会消息，串行协调 GuildActor 更新并清理路由索引。
+     功能：（Center.GuildMgrService -> Center.GuildActor）执行成员退会或公会解散。
      */
-    public Task<CenterGuildLeaveAnswer> HandleGuildLeaveAsync(GuildMgrActor guildMgrActor, CenterGuildLeaveAsk leaveAsk)
+    public Task<GuildLeaveMemberAnswer?> LeaveGuildMemberAsync(long guildId, long roleId, bool dissolve)
     {
-        return _guildManager.HandleGuildLeaveAsync(guildMgrActor, leaveAsk);
+        return _actorManager.CallProtoAsync<GuildActorId, GuildActorState, GuildLeaveMemberAsk, GuildLeaveMemberAnswer>(
+            new GuildActorId(guildId),
+            new GuildLeaveMemberAsk { RoleId = roleId, Dissolve = dissolve });
     }
 
     /*
-     功能：（Center.GuildMgrActor 邮箱内）受理跨公会敏感管理消息（审批通过/拒绝申请/踢人）。
+     功能：（Center.GuildMgrService -> Center.GuildActor）执行审批通过(1)、拒绝申请(2)或踢人(3)。
      */
-    public Task<CenterGuildManageAnswer> HandleGuildMembershipManageAsync(GuildMgrActor guildMgrActor, CenterGuildManageAsk manageAsk)
+    public Task<GuildManageMembershipAnswer?> ManageGuildMembershipAsync(long guildId, long operatorRoleId, int actionType, long targetRoleId)
     {
-        return _guildManager.HandleGuildMembershipManageAsync(guildMgrActor, manageAsk);
+        return _actorManager.CallProtoAsync<GuildActorId, GuildActorState, GuildManageMembershipAsk, GuildManageMembershipAnswer>(
+            new GuildActorId(guildId),
+            new GuildManageMembershipAsk
+            {
+                OperatorRoleId = operatorRoleId,
+                ActionType = actionType,
+                TargetRoleId = targetRoleId
+            });
+    }
+
+    /*
+     功能：（Center.GuildMgrService -> Center.GuildActor）清理玩家在指定公会的残留入会申请。
+     */
+    public Task<GuildRemoveApplicantAnswer?> RemoveGuildApplicantAsync(long guildId, long roleId)
+    {
+        return _actorManager.CallProtoAsync<GuildActorId, GuildActorState, GuildRemoveApplicantAsk, GuildRemoveApplicantAnswer>(
+            new GuildActorId(guildId),
+            new GuildRemoveApplicantAsk { RoleId = roleId });
+    }
+
+    /*
+     功能：（Center.GuildMgrService -> Center.GuildActor）拉取单个公会的最新摘要与可选详情快照。
+     */
+    public Task<GuildSnapshotAnswer?> GetGuildSnapshotAsync(long guildId, bool includeDetail)
+    {
+        return _actorManager.CallProtoAsync<GuildActorId, GuildActorState, GuildSnapshotAsk, GuildSnapshotAnswer>(
+            new GuildActorId(guildId),
+            new GuildSnapshotAsk { IncludeDetail = includeDetail });
     }
 
     ////////// GuildActor 邮箱回调 //////////
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理公会捐献消息，高并发累加公会资金与贡献并落库。
+     功能：（Center.GuildActor 邮箱内）受理公会捐献消息。
      */
     public Task<CenterGuildDonateAnswer> HandleGuildDonateAsync(GuildActor guildActor, CenterGuildDonateAsk donateAsk)
     {
@@ -185,7 +148,7 @@ public sealed class GuildService : IService
     }
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理公会科技升级消息，高并发扣费升级并落库。
+     功能：（Center.GuildActor 邮箱内）受理公会科技升级消息。
      */
     public Task<CenterGuildTechUpgradeAnswer> HandleGuildTechUpgradeAsync(GuildActor guildActor, CenterGuildTechUpgradeAsk techAsk)
     {
@@ -201,7 +164,7 @@ public sealed class GuildService : IService
     }
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理 GuildMgrActor 下发的创会初始化消息，创建并落库 DbGuild。
+     功能：（Center.GuildActor 邮箱内）受理创会初始化消息。
      */
     public Task<GuildCreateInitAnswer> HandleGuildCreateInitAsync(GuildActor guildActor, GuildCreateInitAsk createInitAsk)
     {
@@ -209,7 +172,7 @@ public sealed class GuildService : IService
     }
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理 GuildMgrActor 下发的加入成员消息，校验上限后落库并广播。
+     功能：（Center.GuildActor 邮箱内）受理加入成员消息。
      */
     public Task<GuildJoinMemberAnswer> HandleGuildJoinMemberAsync(GuildActor guildActor, GuildJoinMemberAsk joinMemberAsk)
     {
@@ -217,7 +180,7 @@ public sealed class GuildService : IService
     }
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理 GuildMgrActor 下发的退会或解散消息，更新或删库并广播。
+     功能：（Center.GuildActor 邮箱内）受理退会或解散消息。
      */
     public Task<GuildLeaveMemberAnswer> HandleGuildLeaveMemberAsync(GuildActor guildActor, GuildLeaveMemberAsk leaveMemberAsk)
     {
@@ -225,7 +188,7 @@ public sealed class GuildService : IService
     }
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理 GuildMgrActor 下发的审批或踢人消息，更新成员集合并广播。
+     功能：（Center.GuildActor 邮箱内）受理审批或踢人消息。
      */
     public Task<GuildManageMembershipAnswer> HandleGuildManageMembershipAsync(GuildActor guildActor, GuildManageMembershipAsk membershipAsk)
     {
@@ -233,7 +196,7 @@ public sealed class GuildService : IService
     }
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理 GuildMgrActor 下发的清理残留申请消息。
+     功能：（Center.GuildActor 邮箱内）受理清理残留申请消息。
      */
     public Task<GuildRemoveApplicantAnswer> HandleGuildRemoveApplicantAsync(GuildActor guildActor, GuildRemoveApplicantAsk removeApplicantAsk)
     {
@@ -241,7 +204,7 @@ public sealed class GuildService : IService
     }
 
     /*
-     功能：（Center.GuildActor 邮箱内）受理 GuildMgrActor 下发的公会快照拉取消息。
+     功能：（Center.GuildActor 邮箱内）受理公会快照查询消息。
      */
     public Task<GuildSnapshotAnswer> HandleGuildSnapshotAsync(GuildActor guildActor, GuildSnapshotAsk snapshotAsk)
     {

@@ -12,6 +12,19 @@ namespace SimpleRustActor.HotUpdate.Modules.Shop
             Items = items ?? new List<ShopItemView>();
         }
 
+        public static ShopItemView UpdateBoughtToday(int shopItemId, int boughtToday)
+        {
+            for (int index = 0; index < Items.Count; index++)
+            {
+                if (Items[index].ShopItemId == shopItemId)
+                {
+                    Items[index].BoughtToday = boughtToday;
+                    return Items[index];
+                }
+            }
+            return null;
+        }
+
         public static void Clear()
         {
             Items = new List<ShopItemView>();

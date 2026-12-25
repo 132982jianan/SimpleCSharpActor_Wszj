@@ -1,6 +1,5 @@
 using Center.Modules.Cache.CenterPlayerInfo;
 using Center.Modules.Friend.Actor;
-using Common.Actor;
 using Common.Db;
 using Common.Di;
 using Common.Mongo;
@@ -10,15 +9,11 @@ using Rpc;
 namespace Center.Modules.Friend.Manager;
 
 /*
- 功能：Center 好友与黑名单两层核心管理器：
- 1. FriendActor(RoleId) 独占持有自身 DbFriend，高并发直连处理查询列表、送礼加好感、解除拉黑；
- 2. FriendMgrActor(单例) 串行校验双方好友数量上限与拉黑条件，通过单向 DAG 调用双方 FriendActor 提交落库，杜绝并发超上限与死锁。
+ 功能：Center 单角色好友管理器，运行于按 RoleId 分片的 FriendActor 邮箱上下文。
+ 独占持有与落库当前角色自己的 DbFriend，高并发处理列表查询（同区服推荐）、送礼加好感、移出黑名单与来自 FriendMgrActor 的双边提交。
  */
 public sealed class FriendManager
 {
-    private const int MaxFriends = 100;
-
-    [Inject] private ActorManager _actorManager = null!;
     [Inject] private CenterPlayerInfoService _playerMgrService = null!;
     [Inject] private FriendProtoManager _friendProtoManager = null!;
 
@@ -46,7 +41,7 @@ public sealed class FriendManager
     }
 
     /*
-     功能：（Center.FriendActor 邮箱内）高并发读取当前角色的好友、申请、黑名单与推荐好友列表。
+     功能：（Center.FriendActor 邮箱内）高并发读取当前角色的好友、申请、黑名单与同区服推荐好友列表。
      */
     public async Task<CenterFriendListAnswer> HandleFriendListAsync(FriendActor friendActor, CenterFriendListAsk friendListAsk)
     {
@@ -89,7 +84,14 @@ public sealed class FriendManager
             response.Blacklist.Add(_friendProtoManager.BuildFriendEntry(blockedRoleId, 0, playerInfo));
         }
 
-        // 4. 拉取推荐好友列表（排除自己、已有好友、收到/发出的待处理申请与黑名单，优先推荐在线玩家）
+        // 4. 仅拉取同区服推荐好友列表（排除自己、已有好友、收到/发出的待处理申请与黑名单，优先本区在线玩家）
+        var sectorId = friendListAsk.SectorId;
+        if (sectorId <= 0)
+        {
+            var myPlayerInfo = await _playerMgrService.GetPlayerInfoAsync(myRoleId);
+            sectorId = myPlayerInfo?.SectorId ?? 1;
+        }
+
         var excludedRoleIds = new HashSet<long> { myRoleId };
         foreach (var (friendRoleId, _) in friendRoleIds)
         {
@@ -108,7 +110,7 @@ public sealed class FriendManager
             excludedRoleIds.Add(blockedRoleId);
         }
 
-        var recommendPlayers = await _playerMgrService.GetRecommendPlayersAsync(excludedRoleIds, 10);
+        var recommendPlayers = await _playerMgrService.GetRecommendPlayersAsync(sectorId, excludedRoleIds, 10);
         foreach (var recommendPlayer in recommendPlayers)
         {
             response.Recommends.Add(_friendProtoManager.BuildFriendEntry(recommendPlayer.RoleId, 0, recommendPlayer));
@@ -243,109 +245,5 @@ public sealed class FriendManager
         }
 
         return new FriendApplyBilateralAnswer { Ok = true };
-    }
-
-    /*
-     功能：（Center.FriendMgrActor 邮箱内）串行协调双边好友操作（1=申请、2=同意、3=拒绝、4=删友、5=拉黑）：并发读取双方 FriendActor 快照校验上限与约束，再并发提交双方 FriendActor 落库。
-     */
-    public async Task<CenterFriendActionAnswer> HandleBilateralFriendActionAsync(FriendMgrActor friendMgrActor, CenterFriendActionAsk friendActionAsk)
-    {
-        _ = friendMgrActor;
-        var friendActionReq = friendActionAsk.Req ?? new FriendActionReq();
-        var myRoleId = friendActionAsk.RoleId;
-        var targetRoleId = friendActionReq.TargetRoleId;
-        var actionType = friendActionReq.ActionType;
-
-        if (actionType is < 1 or > 5)
-        {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrInvalidParam, Message = "未知好友操作" };
-        }
-        if (targetRoleId <= 0L || targetRoleId == myRoleId)
-        {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendTargetNotFound, Message = "目标玩家非法" };
-        }
-
-        var targetPlayerInfo = await _playerMgrService.GetPlayerInfoAsync(targetRoleId);
-        if (targetPlayerInfo is null)
-        {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendTargetNotFound, Message = "目标玩家不存在" };
-        }
-
-        // 1. 并发拉取双方 FriendActor 快照（因当前在 FriendMgrActor 单邮箱内串行执行，期间不会有其他双边操作插入）
-        var mySnapshotTask = _actorManager.CallProtoAsync<FriendActorId, FriendActorState, FriendSnapshotAsk, FriendSnapshotAnswer>(
-            new FriendActorId(myRoleId),
-            new FriendSnapshotAsk { PeerRoleId = targetRoleId });
-        var targetSnapshotTask = _actorManager.CallProtoAsync<FriendActorId, FriendActorState, FriendSnapshotAsk, FriendSnapshotAnswer>(
-            new FriendActorId(targetRoleId),
-            new FriendSnapshotAsk { PeerRoleId = myRoleId });
-        await Task.WhenAll(mySnapshotTask, targetSnapshotTask);
-
-        var mySnapshot = mySnapshotTask.Result;
-        var targetSnapshot = targetSnapshotTask.Result;
-        if (mySnapshot is null || targetSnapshot is null)
-        {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "好友服务繁忙" };
-        }
-
-        // 2. 在单邮箱内串行校验双边业务约束与双方好友数量上限
-        if (actionType == 1)
-        {
-            if (mySnapshot.IsFriend)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendAlreadyExists, Message = "对方已是您的好友" };
-            }
-            if (mySnapshot.IsBlacklisted || targetSnapshot.IsBlacklisted)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendAlreadyExists, Message = "双方存在拉黑关系，无法发送好友申请" };
-            }
-            if (mySnapshot.FriendCount >= MaxFriends)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendLimitReached, Message = "您的好友数量已达上限" };
-            }
-            if (targetSnapshot.FriendCount >= MaxFriends)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendLimitReached, Message = "对方好友数量已达上限" };
-            }
-        }
-        else if (actionType == 2)
-        {
-            if (!mySnapshot.HasRequest)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendTargetNotFound, Message = "该好友申请不存在或已被处理" };
-            }
-            if (mySnapshot.IsFriend)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendAlreadyExists, Message = "对方已是您的好友" };
-            }
-            if (mySnapshot.FriendCount >= MaxFriends)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendLimitReached, Message = "您的好友数量已达上限" };
-            }
-            if (targetSnapshot.FriendCount >= MaxFriends)
-            {
-                return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendLimitReached, Message = "对方好友数量已达上限" };
-            }
-        }
-
-        // 3. 并发驱动双方 FriendActor 落库提交双边关系变更
-        var applyMyTask = _actorManager.CallProtoAsync<FriendActorId, FriendActorState, FriendApplyBilateralAsk, FriendApplyBilateralAnswer>(
-            new FriendActorId(myRoleId),
-            new FriendApplyBilateralAsk { ActionType = actionType, PeerRoleId = targetRoleId, IsInitiator = true });
-        var applyTargetTask = _actorManager.CallProtoAsync<FriendActorId, FriendActorState, FriendApplyBilateralAsk, FriendApplyBilateralAnswer>(
-            new FriendActorId(targetRoleId),
-            new FriendApplyBilateralAsk { ActionType = actionType, PeerRoleId = myRoleId, IsInitiator = false });
-        await Task.WhenAll(applyMyTask, applyTargetTask);
-
-        return new CenterFriendActionAnswer
-        {
-            Ok = true,
-            ErrorCode = (int)ErrorCode.ErrOk,
-            Resp = new FriendActionResp
-            {
-                Code = ErrorCode.ErrOk,
-                TargetRoleId = targetRoleId,
-                Intimacy = 0
-            }
-        };
     }
 }

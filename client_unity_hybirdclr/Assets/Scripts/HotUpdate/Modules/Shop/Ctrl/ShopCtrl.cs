@@ -45,7 +45,10 @@ namespace SimpleRustActor.HotUpdate.Modules.Shop
                 ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
                 return;
             }
-            ToastManager.Show("购买成功！", ToastKindConst.Ok);
+            ShopItemView updated = ShopModel.UpdateBoughtToday(resp.ShopItemId, resp.BoughtToday);
+            EventBus.Emit(EventConst.ShopUpdatedEvent);
+            bool isFree = updated != null && updated.Price == 0;
+            ToastManager.Show(isFree ? "领取成功！" : "购买成功！", ToastKindConst.Ok);
             ShopApi.GetShopList(0);
         }
     }

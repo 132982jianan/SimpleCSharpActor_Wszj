@@ -1,3 +1,4 @@
+using System;
 using SimpleRustActor.HotUpdate.Config;
 using SimpleRustActor.HotUpdate.Constant;
 using SimpleRustActor.HotUpdate.Core;
@@ -9,10 +10,12 @@ using UnityEngine.UI;
 namespace SimpleRustActor.HotUpdate.Modules.Shop
 {
     /*
-     功能：独立「多页签商城」系统窗口（全部 / 常规商店 / 每日限购 / 荣誉商店 / 公会商店）。
+     功能：独立「多页签商城」系统窗口（全部 / 常规商店 / 每日限购 / 荣誉商店 / 公会商店，已领/售罄商品自动置灰禁用）。
      */
     public sealed class ShopModalUI : BaseUI
     {
+        private static readonly Color ColBtnDisabled = new Color(0.22f, 0.25f, 0.33f, 0.85f);
+
         private Text _titleText;
         private Text _subtitleText;
         private Transform _tabBar;
@@ -65,15 +68,25 @@ namespace SimpleRustActor.HotUpdate.Modules.Shop
                 string itemName = itemCfg != null ? itemCfg.Name : $"道具#{itemView.ItemId}";
                 string currencyName = ResolveCurrencyName(itemView.CurrencyType);
                 string limitText = itemView.DailyLimit > 0 ? $"今日限购 {itemView.BoughtToday}/{itemView.DailyLimit}" : "不限购";
+                bool soldOut = itemView.DailyLimit > 0 && itemView.BoughtToday >= itemView.DailyLimit;
+                bool isFree = itemView.Price == 0;
                 int capturedId = itemView.ShopItemId;
+
+                string btnLabel = soldOut
+                    ? (isFree ? "今日已领" : "今日已售罄")
+                    : (isFree ? "免费领取" : "购买");
+                Color btnColor = soldOut
+                    ? ColBtnDisabled
+                    : (isFree ? MmoModalHelper.ColBtnSuccess : MmoModalHelper.ColBtnGold);
+                Action btnAction = soldOut ? null : (Action)(() => ShopApi.Buy(capturedId, 1));
 
                 MmoModalHelper.AddActionRow(
                     _listContent,
                     $"{itemName} x{itemView.ItemCount}",
-                    $"单价：{(itemView.Price == 0 ? "每日免费" : $"{itemView.Price} {currencyName}")} | {limitText}",
-                    itemView.Price == 0 ? "免费领取" : "购买",
-                    itemView.Price == 0 ? MmoModalHelper.ColBtnSuccess : MmoModalHelper.ColBtnGold,
-                    () => ShopApi.Buy(capturedId, 1));
+                    $"单价：{(isFree ? "每日免费" : $"{itemView.Price} {currencyName}")} | {limitText}",
+                    btnLabel,
+                    btnColor,
+                    btnAction);
             }
         }
 

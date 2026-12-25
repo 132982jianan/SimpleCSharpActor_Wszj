@@ -26,6 +26,7 @@ public sealed class FriendClientManager
             centerRpcClient.FriendListAsync(new CenterFriendListAsk
             {
                 RoleId = playerState.DbRole.RoleId,
+                SectorId = playerState.DbRole.SectorId,
                 Req = friendListReq
             }, callOptions));
 

@@ -51,10 +51,20 @@ namespace SimpleRustActor.HotUpdate.Constant
         public const string HudChatSendButton = "HudChatSendButton";
         public const string HudAutoFightButton = "HudAutoFightButton";
         public const string HudDodgeButton = "HudDodgeButton";
+        public const string HudDodgeCdFill = "HudDodgeCdFill";
+        public const string HudDodgeCdText = "HudDodgeCdText";
         public const string HudSkill1Button = "HudSkill1Button";
         public const string HudSkill2Button = "HudSkill2Button";
         public const string HudSkill3Button = "HudSkill3Button";
         public const string HudSkill4Button = "HudSkill4Button";
+        public const string HudSkill1CdFill = "HudSkill1CdFill";
+        public const string HudSkill2CdFill = "HudSkill2CdFill";
+        public const string HudSkill3CdFill = "HudSkill3CdFill";
+        public const string HudSkill4CdFill = "HudSkill4CdFill";
+        public const string HudSkill1CdText = "HudSkill1CdText";
+        public const string HudSkill2CdText = "HudSkill2CdText";
+        public const string HudSkill3CdText = "HudSkill3CdText";
+        public const string HudSkill4CdText = "HudSkill4CdText";
 
         // WorldHudUI - 地图快捷传送
         public const string HudMap101Button = "HudMap101Button";

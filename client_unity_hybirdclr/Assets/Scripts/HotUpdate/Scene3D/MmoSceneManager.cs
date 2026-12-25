@@ -247,6 +247,36 @@ namespace SimpleRustActor.HotUpdate.Scene3D
             }
         }
 
+        public static Transform TryGetEntityTransform(long entityId)
+        {
+            if (entityId == WorldModel.SelfEntityId && _selfRig != null && _selfRig.Root != null)
+            {
+                return _selfRig.Root.transform;
+            }
+            if (RemoteVisuals.TryGetValue(entityId, out RemoteEntityVisual visual) && visual.Rig != null && visual.Rig.Root != null)
+            {
+                return visual.Rig.Root.transform;
+            }
+            return null;
+        }
+
+        public static bool TryGetEntityPosition(long entityId, out Vector3 position)
+        {
+            Transform tf = TryGetEntityTransform(entityId);
+            if (tf != null)
+            {
+                position = tf.position;
+                return true;
+            }
+            if (WorldModel.Entities.TryGetValue(entityId, out MapEntityBrief brief) && brief.Pos != null)
+            {
+                position = new Vector3(brief.Pos.X, brief.Pos.Y, brief.Pos.Z);
+                return true;
+            }
+            position = Vector3.zero;
+            return false;
+        }
+
         public static void NotifySkillCast(long casterEntityId)
         {
             if (casterEntityId == WorldModel.SelfEntityId && _selfRig != null)

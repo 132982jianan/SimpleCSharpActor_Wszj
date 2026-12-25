@@ -7,8 +7,12 @@ using Center.Modules.CrossMapRoute;
 using Center.Modules.CrossMapRoute.Manager;
 using Center.Modules.Friend;
 using Center.Modules.Friend.Manager;
+using Center.Modules.FriendMgr;
+using Center.Modules.FriendMgr.Manager;
 using Center.Modules.Guild;
 using Center.Modules.Guild.Manager;
+using Center.Modules.GuildMgr;
+using Center.Modules.GuildMgr.Manager;
 using Center.Modules.Mail;
 using Center.Modules.Mail.Manager;
 using Center.Modules.Match;
@@ -40,8 +44,10 @@ public static class CenterStart
         diContainer.Provide(new CrossMapRouteManager());              // 跨服公共图分线与动态副本调度管理器
         diContainer.ProvideService(new CrossMapRouteService());       // 跨服地图分线路由领域服务
         diContainer.Provide(new GuildProtoManager());                 // 公会 Protobuf 协议组装管理器
-        diContainer.Provide(new GuildManager());                      // 全服公会全生命周期管理器
-        diContainer.ProvideService(new GuildService());               // 公会领域服务
+        diContainer.Provide(new GuildManager());                      // 单公会内部操作与独占落库管理器
+        diContainer.ProvideService(new GuildService());               // 单公会领域服务
+        diContainer.Provide(new GuildMgrManager());                   // 按区服分片的公会管理中枢管理器
+        diContainer.ProvideService(new GuildMgrService());            // 公会管理中枢领域服务
         diContainer.Provide(new AuctionProtoManager());               // 拍卖行 Protobuf 协议组装管理器
         diContainer.Provide(new AuctionManager());                    // 分区拍卖行串行撮合与清算管理器
         diContainer.ProvideService(new AuctionService());             // 拍卖行领域服务
@@ -50,8 +56,10 @@ public static class CenterStart
         diContainer.Provide(new MatchManager());                      // 跨服副本与竞技场匹配管理器
         diContainer.ProvideService(new MatchService());               // 跨服匹配领域服务
         diContainer.Provide(new FriendProtoManager());                // 好友 Protobuf 协议组装管理器
-        diContainer.Provide(new FriendManager());                     // 好友黑名单内存缓存与异步批量刷盘管理器
-        diContainer.ProvideService(new FriendService());              // 好友领域服务
+        diContainer.Provide(new FriendManager());                     // 单角色好友高并发读写管理器
+        diContainer.ProvideService(new FriendService());              // 单角色好友领域服务
+        diContainer.Provide(new FriendMgrManager());                  // 按区服分片的好友管理中枢管理器
+        diContainer.ProvideService(new FriendMgrService());           // 好友管理中枢领域服务
         diContainer.Provide(new ChatManager());                       // 多频道聊天内存历史缓存与路由管理器
         diContainer.ProvideService(new ChatService());                // 聊天领域服务
         diContainer.Provide(new WorldBossManager());                  // 世界 Boss 排期与公告管理器

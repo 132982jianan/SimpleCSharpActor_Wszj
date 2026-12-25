@@ -2,7 +2,9 @@ using Center.Modules.Auction;
 using Center.Modules.Chat;
 using Center.Modules.CrossMapRoute;
 using Center.Modules.Friend;
+using Center.Modules.FriendMgr;
 using Center.Modules.Guild;
+using Center.Modules.GuildMgr;
 using Center.Modules.Mail;
 using Center.Modules.Match;
 using Center.Modules.Cache.CenterPlayerInfo;
@@ -22,10 +24,12 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     [Inject] private CenterPlayerInfoService _playerMgrService = null!;
     [Inject] private CrossMapRouteService _crossMapRouteService = null!;
     [Inject] private GuildService _guildService = null!;
+    [Inject] private GuildMgrService _guildMgrService = null!;
     [Inject] private AuctionService _auctionService = null!;
     [Inject] private TeamService _teamService = null!;
     [Inject] private MatchService _matchService = null!;
     [Inject] private FriendService _friendService = null!;
+    [Inject] private FriendMgrService _friendMgrService = null!;
     [Inject] private ChatService _chatService = null!;
     [Inject] private WorldBossService _worldBossService = null!;
     [Inject] private MailService _mailService = null!;
@@ -90,47 +94,52 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
 
     // ==================== 公会领域 ====================
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理查询本区服公会列表及本人所属公会 gRPC 请求，委托 GuildService 投递 GuildMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理查询本区服公会列表及本人所属公会 gRPC 请求，委托 GuildMgrService 投递 GuildMgrActor。
     */
     public override Task<CenterGuildListAnswer> GuildList(CenterGuildListAsk request, ServerCallContext context)
     {
-        return _guildService.GuildListAsync(request);
+        return _guildMgrService.GuildListAsync(request);
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理跨服创建公会 gRPC 请求，委托 GuildService 投递 GuildMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理本区服创建公会 gRPC 请求，委托 GuildMgrService 投递 GuildMgrActor。
     */
     public override Task<CenterGuildCreateAnswer> GuildCreate(CenterGuildCreateAsk request, ServerCallContext context)
     {
-        return _guildService.GuildCreateAsync(request);
+        return _guildMgrService.GuildCreateAsync(request);
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理加入目标公会 gRPC 请求，委托 GuildService 投递 GuildMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理加入目标公会 gRPC 请求，委托 GuildMgrService 投递 GuildMgrActor。
     */
     public override Task<CenterGuildJoinAnswer> GuildJoin(CenterGuildJoinAsk request, ServerCallContext context)
     {
-        return _guildService.GuildJoinAsync(request);
+        return _guildMgrService.GuildJoinAsync(request);
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理退出或解散公会 gRPC 请求，委托 GuildService 投递 GuildMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理退出或解散公会 gRPC 请求，委托 GuildMgrService 投递 GuildMgrActor。
     */
     public override Task<CenterGuildLeaveAnswer> GuildLeave(CenterGuildLeaveAsk request, ServerCallContext context)
     {
-        return _guildService.GuildLeaveAsync(request);
+        return _guildMgrService.GuildLeaveAsync(request);
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理公会管理操作 gRPC 请求，委托 GuildService 投递 GuildMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildActor / Center.GuildMgrActor）按操作类型分流公会管理 gRPC 请求：任免/改公告/转让会长直连 GuildService，审批/踢人走 GuildMgrService。
     */
     public override Task<CenterGuildManageAnswer> GuildManage(CenterGuildManageAsk request, ServerCallContext context)
     {
-        return _guildService.GuildManageAsync(request);
+        var actionType = request.Req?.ActionType ?? 0;
+        if (actionType is 4 or 5 or 6)
+        {
+            return _guildService.GuildInternalManageAsync(request);
+        }
+        return _guildMgrService.GuildMembershipManageAsync(request);
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理公会捐献 gRPC 请求，委托 GuildService 投递 GuildMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildActor）受理公会捐献 gRPC 请求，委托 GuildService 直连 GuildActor 高并发执行。
     */
     public override Task<CenterGuildDonateAnswer> GuildDonate(CenterGuildDonateAsk request, ServerCallContext context)
     {
@@ -138,7 +147,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildMgrActor）受理公会科技升级 gRPC 请求，委托 GuildService 投递 GuildMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.GuildActor）受理公会科技升级 gRPC 请求，委托 GuildService 直连 GuildActor 高并发执行。
     */
     public override Task<CenterGuildTechUpgradeAnswer> GuildTechUpgrade(CenterGuildTechUpgradeAsk request, ServerCallContext context)
     {
@@ -238,7 +247,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
 
     // ==================== 好友领域 ====================
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendMgrActor）受理查询好友、申请与黑名单列表 gRPC 请求，委托 FriendService 投递 FriendMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendActor）受理查询好友、申请、黑名单与同区服推荐列表 gRPC 请求，委托 FriendService 直连 FriendActor。
     */
     public override Task<CenterFriendListAnswer> FriendList(CenterFriendListAsk request, ServerCallContext context)
     {
@@ -246,11 +255,16 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendMgrActor）受理好友关系操作 gRPC 请求，委托 FriendService 投递 FriendMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendActor / Center.FriendMgrActor）按操作类型分流好友操作 gRPC 请求：移出黑名单/送礼直连 FriendService，双边上限操作走同区服 FriendMgrService。
     */
     public override Task<CenterFriendActionAnswer> FriendAction(CenterFriendActionAsk request, ServerCallContext context)
     {
-        return _friendService.FriendActionAsync(request);
+        var actionType = request.Req?.ActionType ?? 0;
+        if (actionType is 6 or 7)
+        {
+            return _friendService.SingleFriendActionAsync(request);
+        }
+        return _friendMgrService.BilateralFriendActionAsync(request);
     }
 
     // ==================== 多频道聊天领域 ====================

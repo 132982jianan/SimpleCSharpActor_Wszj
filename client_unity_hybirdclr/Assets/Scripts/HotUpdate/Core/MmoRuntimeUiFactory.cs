@@ -104,6 +104,9 @@ namespace SimpleRustActor.HotUpdate.Core
                 case UIWindowConst.SceneToolsModalUI:
                     created = BuildTabbedModalUI(UIWindowConst.SceneToolsModalUI, "角色信息与场景工具");
                     break;
+                case UIWindowConst.WaitingUI:
+                    created = BuildWaitingUI();
+                    break;
                 default:
                     return null;
             }
@@ -290,6 +293,12 @@ namespace SimpleRustActor.HotUpdate.Core
             Button dodgeBtn = CreateButton(combatBar.transform, "DodgeBtn", "翻滚 (Space)", new Vector2(-86f, -26f), new Vector2(160f, 36f), ColGhost, ColTextPrimary, out _);
             Button autoBtn = CreateButton(combatBar.transform, "AutoFightBtn", "自动战斗: 关", new Vector2(86f, -26f), new Vector2(160f, 36f), ColEmerald, ColTextPrimary, out _);
 
+            CreateCooldownOverlay(s1.transform, new Vector2(78f, 40f), out Image s1CdFill, out Text s1CdText);
+            CreateCooldownOverlay(s2.transform, new Vector2(78f, 40f), out Image s2CdFill, out Text s2CdText);
+            CreateCooldownOverlay(s3.transform, new Vector2(78f, 40f), out Image s3CdFill, out Text s3CdText);
+            CreateCooldownOverlay(s4.transform, new Vector2(78f, 40f), out Image s4CdFill, out Text s4CdText);
+            CreateCooldownOverlay(dodgeBtn.transform, new Vector2(160f, 36f), out Image dodgeCdFill, out Text dodgeCdText);
+
             collector.SetEntry(UIRefKeyConst.HudRoleProfileButton, roleProfileBtn);
             collector.SetEntry(UIRefKeyConst.HudRoleInfoText, roleInfo);
             collector.SetEntry(UIRefKeyConst.HudCurrencyText, currencyInfo);
@@ -325,7 +334,17 @@ namespace SimpleRustActor.HotUpdate.Core
             collector.SetEntry(UIRefKeyConst.HudSkill2Button, s2);
             collector.SetEntry(UIRefKeyConst.HudSkill3Button, s3);
             collector.SetEntry(UIRefKeyConst.HudSkill4Button, s4);
+            collector.SetEntry(UIRefKeyConst.HudSkill1CdFill, s1CdFill);
+            collector.SetEntry(UIRefKeyConst.HudSkill2CdFill, s2CdFill);
+            collector.SetEntry(UIRefKeyConst.HudSkill3CdFill, s3CdFill);
+            collector.SetEntry(UIRefKeyConst.HudSkill4CdFill, s4CdFill);
+            collector.SetEntry(UIRefKeyConst.HudSkill1CdText, s1CdText);
+            collector.SetEntry(UIRefKeyConst.HudSkill2CdText, s2CdText);
+            collector.SetEntry(UIRefKeyConst.HudSkill3CdText, s3CdText);
+            collector.SetEntry(UIRefKeyConst.HudSkill4CdText, s4CdText);
             collector.SetEntry(UIRefKeyConst.HudDodgeButton, dodgeBtn);
+            collector.SetEntry(UIRefKeyConst.HudDodgeCdFill, dodgeCdFill);
+            collector.SetEntry(UIRefKeyConst.HudDodgeCdText, dodgeCdText);
             collector.SetEntry(UIRefKeyConst.HudAutoFightButton, autoBtn);
             return root;
         }
@@ -507,6 +526,50 @@ namespace SimpleRustActor.HotUpdate.Core
             Button button = obj.AddComponent<Button>();
             labelText = CreateText(obj.transform, "Text", label, 14, textColor, Vector2.zero, size - new Vector2(8f, 4f));
             return button;
+        }
+
+        private static GameObject BuildWaitingUI()
+        {
+            GameObject root = CreateWindowRoot(UIWindowConst.WaitingUI, out UIReferenceCollector collector);
+            GameObject blocker = new GameObject("Blocker", typeof(RectTransform), typeof(Image));
+            blocker.transform.SetParent(root.transform, false);
+            RectTransform blockerRect = blocker.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            blocker.GetComponent<Image>().color = new Color(0.02f, 0.04f, 0.08f, 0.56f);
+
+            GameObject card = CreatePanel(root.transform, "WaitingCard", new Vector2(320f, 84f), ColCardBg);
+            Text tipText = CreateText(card.transform, "TipText", "请稍候...", 16, ColGold, Vector2.zero, new Vector2(290f, 52f));
+            collector.SetEntry(UIRefKeyConst.Waiting.TipText, tipText);
+            return root;
+        }
+
+        private static void CreateCooldownOverlay(Transform buttonTransform, Vector2 size, out Image fillImage, out Text countdownText)
+        {
+            GameObject fillObj = new GameObject("CdFill", typeof(RectTransform), typeof(Image));
+            fillObj.transform.SetParent(buttonTransform, false);
+            RectTransform fillRect = fillObj.GetComponent<RectTransform>();
+            fillRect.anchoredPosition = Vector2.zero;
+            fillRect.sizeDelta = size;
+
+            fillImage = fillObj.GetComponent<Image>();
+            if (RoundedPill != null)
+            {
+                fillImage.sprite = RoundedPill;
+            }
+            fillImage.type = Image.Type.Filled;
+            fillImage.fillMethod = Image.FillMethod.Horizontal;
+            fillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+            fillImage.fillAmount = 0f;
+            fillImage.color = new Color(0.03f, 0.05f, 0.10f, 0.78f);
+            fillImage.raycastTarget = false;
+            fillImage.enabled = false;
+
+            countdownText = CreateText(buttonTransform, "CdText", string.Empty, 15, ColGold, Vector2.zero, size);
+            countdownText.raycastTarget = false;
+            countdownText.fontStyle = FontStyle.Bold;
         }
     }
 }

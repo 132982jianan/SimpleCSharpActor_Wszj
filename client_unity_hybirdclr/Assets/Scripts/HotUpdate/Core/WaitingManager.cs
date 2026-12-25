@@ -25,10 +25,12 @@ namespace SimpleRustActor.HotUpdate.Core
         /// <summary>显示全屏加载遮罩并更新提示文案（首次调用时懒实例化 Prefab）</summary>
         public static void Show(string tip)
         {
-            // 1. 首次使用时加载实例化 WaitingUI、设置最高遮罩层级并缓存提示文本引用
+            // 1. 首次使用时优先加载 WaitingUI Prefab，缺失时自动回退运行时动态构建
             if (_waitingGo == null)
             {
-                _waitingGo = ResourceLoader.Instance.LoadAndInstantiate(UIWindowConst.WaitingUI);
+                _waitingGo = Resources.Load<GameObject>(UIWindowConst.WaitingUI) != null
+                    ? ResourceLoader.Instance.LoadAndInstantiate(UIWindowConst.WaitingUI)
+                    : MmoRuntimeUiFactory.CreateWindow(UIWindowConst.WaitingUI);
                 if (_waitingGo == null) return;
 
                 if (_uiRoot != null)

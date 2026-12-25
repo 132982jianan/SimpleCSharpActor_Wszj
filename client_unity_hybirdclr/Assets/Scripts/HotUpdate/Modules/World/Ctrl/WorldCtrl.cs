@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using SimpleRustActor.HotUpdate.CombatFx;
+using SimpleRustActor.HotUpdate.Config;
 using SimpleRustActor.HotUpdate.Constant;
 using SimpleRustActor.HotUpdate.Core;
 using SimpleRustActor.HotUpdate.FSM;
 using SimpleRustActor.HotUpdate.Modules.Chat;
+using SimpleRustActor.HotUpdate.Modules.Clock;
 using SimpleRustActor.HotUpdate.Modules.Player;
 using SimpleRustActor.HotUpdate.Net;
 using SimpleRustActor.HotUpdate.Proto;
@@ -155,13 +157,12 @@ namespace SimpleRustActor.HotUpdate.Modules.World
                 ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
                 return;
             }
-            if (resp.SkillId > 0)
+            if (resp.SkillId > 0 && resp.ReadyAtMillis > 0L)
             {
-                WorldModel.SkillCooldowns[resp.SkillId] = new SkillCooldownEntry
-                {
-                    SkillId = resp.SkillId,
-                    ReadyAtMillis = resp.ReadyAtMillis,
-                };
+                ClockModel.RefreshNow();
+                cfg.SkillConfig skillCfg = ConfigManager.GetSkill(resp.SkillId);
+                long cdMs = skillCfg != null ? skillCfg.CdMs : 0L;
+                WorldModel.SetSkillCooldown(resp.SkillId, resp.ReadyAtMillis, ClockModel.ClockNow, cdMs);
             }
         }
 
@@ -170,6 +171,12 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             if (resp.Code != ErrorCode.ErrOk)
             {
                 ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+                return;
+            }
+            if (resp.ReadyAtMillis > 0L)
+            {
+                ClockModel.RefreshNow();
+                WorldModel.SetDodgeCooldown(resp.ReadyAtMillis, ClockModel.ClockNow);
             }
         }
 
@@ -327,10 +334,13 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             {
                 return;
             }
+            ClockModel.RefreshNow();
             for (int index = 0; index < push.States.Count; index++)
             {
                 SkillCooldownEntry entry = push.States[index];
-                WorldModel.SkillCooldowns[entry.SkillId] = entry;
+                cfg.SkillConfig skillCfg = ConfigManager.GetSkill(entry.SkillId);
+                long cdMs = skillCfg != null ? skillCfg.CdMs : 0L;
+                WorldModel.SetSkillCooldown(entry.SkillId, entry.ReadyAtMillis, ClockModel.ClockNow, cdMs);
             }
         }
     }

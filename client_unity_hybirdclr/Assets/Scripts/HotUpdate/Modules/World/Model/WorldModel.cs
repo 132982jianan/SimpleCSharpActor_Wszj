@@ -23,7 +23,40 @@ namespace SimpleRustActor.HotUpdate.Modules.World
         public static MapDungeonStatePush LatestDungeonState { get; set; }
         public static WorldBossStatusPush LatestBossStatus { get; set; }
         public static readonly Dictionary<int, SkillCooldownEntry> SkillCooldowns = new Dictionary<int, SkillCooldownEntry>();
+        public static readonly Dictionary<int, long> SkillCooldownDurations = new Dictionary<int, long>();
+        public static long DodgeReadyAtMillis { get; set; }
+        public static long DodgeCooldownDurationMs { get; set; }
         public static readonly Dictionary<int, long> SelfAttrs = new Dictionary<int, long>();
+
+        public static void SetSkillCooldown(int skillId, long readyAtMillis, long nowMillis, long fallbackDurationMs = 0L)
+        {
+            if (skillId <= 0 || readyAtMillis <= 0L)
+            {
+                return;
+            }
+            SkillCooldowns[skillId] = new SkillCooldownEntry
+            {
+                SkillId = skillId,
+                ReadyAtMillis = readyAtMillis,
+            };
+            long remainMs = readyAtMillis - nowMillis;
+            long durationMs = fallbackDurationMs > 0L ? fallbackDurationMs : remainMs;
+            if (durationMs > 0L)
+            {
+                SkillCooldownDurations[skillId] = durationMs;
+            }
+        }
+
+        public static void SetDodgeCooldown(long readyAtMillis, long nowMillis)
+        {
+            if (readyAtMillis <= 0L)
+            {
+                return;
+            }
+            DodgeReadyAtMillis = readyAtMillis;
+            long remainMs = readyAtMillis - nowMillis;
+            DodgeCooldownDurationMs = remainMs > 0L ? remainMs : 1500L;
+        }
 
         public static void SetEntered(MapEnterResp enterResp)
         {
@@ -92,6 +125,9 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             LatestDungeonState = null;
             LatestBossStatus = null;
             SkillCooldowns.Clear();
+            SkillCooldownDurations.Clear();
+            DodgeReadyAtMillis = 0L;
+            DodgeCooldownDurationMs = 0L;
             SelfAttrs.Clear();
         }
     }

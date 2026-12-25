@@ -180,17 +180,18 @@ public sealed class CenterPlayerInfoManager
     }
 
     /*
-     功能：（Center 好友等领域 -> CenterPlayerInfoManager）获取推荐玩家摘要列表：优先随机选取全服在线玩家，不足时从已缓存离线角色与 MongoDB 最近登录角色补齐。
+     功能：（Center 好友等领域 -> CenterPlayerInfoManager）获取同区服推荐玩家摘要列表：优先随机选取本区在线玩家，不足时从本区已缓存离线角色与 MongoDB 最近登录角色补齐。
      */
-    public async Task<List<CenterPlayerSummary>> GetRecommendPlayersAsync(HashSet<long> excludedRoleIds, int limit)
+    public async Task<List<CenterPlayerSummary>> GetRecommendPlayersAsync(int sectorId, HashSet<long> excludedRoleIds, int limit)
     {
+        var targetSectorId = Math.Max(1, sectorId);
         var maxCount = Math.Clamp(limit, 1, 20);
         var onlineCandidates = new List<CenterPlayerSummary>();
         var offlineCandidates = new List<CenterPlayerSummary>();
 
         foreach (var playerInfo in _players.Values)
         {
-            if (playerInfo.RoleId <= 0L || excludedRoleIds.Contains(playerInfo.RoleId))
+            if (playerInfo.RoleId <= 0L || playerInfo.SectorId != targetSectorId || excludedRoleIds.Contains(playerInfo.RoleId))
             {
                 continue;
             }
@@ -237,6 +238,7 @@ public sealed class CenterPlayerInfoManager
         var remainCount = maxCount - selectedPlayers.Count;
         var filterDefinition = Builders<DbRole>.Filter.And(
             Builders<DbRole>.Filter.Eq(dbRole => dbRole.Deleted, false),
+            Builders<DbRole>.Filter.Eq(dbRole => dbRole.SectorId, targetSectorId),
             Builders<DbRole>.Filter.Nin(dbRole => dbRole.RoleId, selectedRoleIds));
         var dbRoles = await GameDb.Global.DbRole.Raw
             .Find(filterDefinition)

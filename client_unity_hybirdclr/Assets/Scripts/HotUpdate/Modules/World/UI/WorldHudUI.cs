@@ -29,7 +29,12 @@ namespace SimpleRustActor.HotUpdate.Modules.World
         private Button _chatChannelButton;
         private InputField _chatInput;
         private Button _autoFightButton;
+        private Button _dodgeButton;
+        private Image _dodgeCdFill;
+        private Text _dodgeCdText;
         private Button[] _skillButtons;
+        private Image[] _skillCdFills;
+        private Text[] _skillCdTexts;
 
         public override void OnInit()
         {
@@ -41,6 +46,9 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             _chatChannelButton = GetButton(UIRefKeyConst.HudChatChannelButton);
             _chatInput = GetInput(UIRefKeyConst.HudChatInput);
             _autoFightButton = GetButton(UIRefKeyConst.HudAutoFightButton);
+            _dodgeButton = GetButton(UIRefKeyConst.HudDodgeButton);
+            _dodgeCdFill = GetImage(UIRefKeyConst.HudDodgeCdFill);
+            _dodgeCdText = GetText(UIRefKeyConst.HudDodgeCdText);
 
             _skillButtons = new[]
             {
@@ -48,6 +56,20 @@ namespace SimpleRustActor.HotUpdate.Modules.World
                 GetButton(UIRefKeyConst.HudSkill2Button),
                 GetButton(UIRefKeyConst.HudSkill3Button),
                 GetButton(UIRefKeyConst.HudSkill4Button),
+            };
+            _skillCdFills = new[]
+            {
+                GetImage(UIRefKeyConst.HudSkill1CdFill),
+                GetImage(UIRefKeyConst.HudSkill2CdFill),
+                GetImage(UIRefKeyConst.HudSkill3CdFill),
+                GetImage(UIRefKeyConst.HudSkill4CdFill),
+            };
+            _skillCdTexts = new[]
+            {
+                GetText(UIRefKeyConst.HudSkill1CdText),
+                GetText(UIRefKeyConst.HudSkill2CdText),
+                GetText(UIRefKeyConst.HudSkill3CdText),
+                GetText(UIRefKeyConst.HudSkill4CdText),
             };
             for (int index = 0; index < _skillButtons.Length; index++)
             {
@@ -102,6 +124,71 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             RefreshHud();
             RefreshChat();
             RefreshClock();
+        }
+
+        public override void OnUpdate(float dt)
+        {
+            if (_skillButtons == null) return;
+            ClockModel.RefreshNow();
+            long nowMs = ClockModel.ClockNow;
+
+            for (int index = 0; index < _skillButtons.Length; index++)
+            {
+                int skillId = ResolveSkillIdForSlot(index);
+                long readyAt = 0L;
+                long durationMs = 1000L;
+                if (WorldModel.SkillCooldowns.TryGetValue(skillId, out SkillCooldownEntry cdEntry))
+                {
+                    readyAt = cdEntry.ReadyAtMillis;
+                }
+                if (WorldModel.SkillCooldownDurations.TryGetValue(skillId, out long cachedDuration) && cachedDuration > 0L)
+                {
+                    durationMs = cachedDuration;
+                }
+                else
+                {
+                    cfg.SkillConfig skillCfg = ConfigManager.GetSkill(skillId);
+                    if (skillCfg != null && skillCfg.CdMs > 0) durationMs = skillCfg.CdMs;
+                }
+                UpdateCooldownVisual(_skillButtons[index], _skillCdFills[index], _skillCdTexts[index], readyAt, durationMs, nowMs);
+            }
+
+            UpdateCooldownVisual(
+                _dodgeButton,
+                _dodgeCdFill,
+                _dodgeCdText,
+                WorldModel.DodgeReadyAtMillis,
+                WorldModel.DodgeCooldownDurationMs > 0L ? WorldModel.DodgeCooldownDurationMs : 1500L,
+                nowMs);
+        }
+
+        private static void UpdateCooldownVisual(Button button, Image cdFill, Text cdText, long readyAtMs, long totalDurationMs, long nowMs)
+        {
+            if (cdFill == null || cdText == null) return;
+            long remainMs = readyAtMs - nowMs;
+            if (remainMs > 0L)
+            {
+                float ratio = totalDurationMs > 0L ? Mathf.Clamp01((float)remainMs / totalDurationMs) : 1f;
+                cdFill.enabled = true;
+                cdFill.fillAmount = ratio;
+                cdText.text = remainMs >= 1000L ? $"{remainMs / 1000f:0.0}s" : $"{remainMs / 1000f:0.1}s";
+                if (button != null)
+                {
+                    Text label = button.transform.Find("Text")?.GetComponent<Text>();
+                    if (label != null) label.color = new Color(label.color.r, label.color.g, label.color.b, 0.25f);
+                }
+            }
+            else if (cdFill.enabled || !string.IsNullOrEmpty(cdText.text))
+            {
+                cdFill.fillAmount = 0f;
+                cdFill.enabled = false;
+                cdText.text = string.Empty;
+                if (button != null)
+                {
+                    Text label = button.transform.Find("Text")?.GetComponent<Text>();
+                    if (label != null) label.color = new Color(label.color.r, label.color.g, label.color.b, 1f);
+                }
+            }
         }
 
         private void OnClickToggleAutoFight()

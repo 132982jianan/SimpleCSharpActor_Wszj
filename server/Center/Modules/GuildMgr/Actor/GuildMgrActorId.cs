@@ -1,8 +1,8 @@
 using Common.Actor;
 
-namespace Center.Modules.Guild.Actor;
+namespace Center.Modules.GuildMgr.Actor;
 
-/// <summary>按 SectorId 分片的公会管理 ActorId（各区服公会 100% 并发隔离，仅加载本区服公会）</summary>
+/// <summary>按区服 SectorId 分片的公会管理中枢 ActorId（同区服创会与审批串行，不同区服 100% 并发隔离）</summary>
 public readonly record struct GuildMgrActorId(int SectorId) : IActorId
 {
     public static string ActorTypeName

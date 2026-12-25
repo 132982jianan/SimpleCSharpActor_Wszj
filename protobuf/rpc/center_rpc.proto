@@ -404,6 +404,7 @@ message CenterMatchCancelAnswer {
 message CenterFriendListAsk {
   int64 roleId = 1;
   proto.FriendListReq req = 2;
+  int32 sectorId = 3;
 }
 message CenterFriendListAnswer {
   bool ok = 1;

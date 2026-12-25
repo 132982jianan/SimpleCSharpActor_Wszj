@@ -63,11 +63,11 @@ public sealed class CenterPlayerInfoService : IService
     }
 
     /*
-     功能：（Center 好友等领域 -> CenterPlayerInfoService）获取推荐好友玩家摘要列表（优先在线玩家，不足时从缓存与数据库补充）。
+     功能：（Center 好友等领域 -> CenterPlayerInfoService）获取同区服推荐好友玩家摘要列表（优先本区在线玩家，不足时从缓存与数据库补充）。
      */
-    public Task<List<CenterPlayerSummary>> GetRecommendPlayersAsync(HashSet<long> excludedRoleIds, int limit)
+    public Task<List<CenterPlayerSummary>> GetRecommendPlayersAsync(int sectorId, HashSet<long> excludedRoleIds, int limit)
     {
-        return _playerInfoManager.GetRecommendPlayersAsync(excludedRoleIds, limit);
+        return _playerInfoManager.GetRecommendPlayersAsync(sectorId, excludedRoleIds, limit);
     }
 
     /*
