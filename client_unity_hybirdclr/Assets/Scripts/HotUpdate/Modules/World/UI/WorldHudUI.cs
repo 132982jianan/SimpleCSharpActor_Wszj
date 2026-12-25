@@ -175,7 +175,7 @@ namespace SimpleRustActor.HotUpdate.Modules.World
                 if (button != null)
                 {
                     Text label = button.transform.Find("Text")?.GetComponent<Text>();
-                    if (label != null) label.color = new Color(label.color.r, label.color.g, label.color.b, 0.25f);
+                    if (label != null) label.enabled = false;
                 }
             }
             else if (cdFill.enabled || !string.IsNullOrEmpty(cdText.text))
@@ -186,7 +186,7 @@ namespace SimpleRustActor.HotUpdate.Modules.World
                 if (button != null)
                 {
                     Text label = button.transform.Find("Text")?.GetComponent<Text>();
-                    if (label != null) label.color = new Color(label.color.r, label.color.g, label.color.b, 1f);
+                    if (label != null) label.enabled = true;
                 }
             }
         }

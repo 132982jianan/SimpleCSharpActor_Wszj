@@ -301,6 +301,19 @@ namespace SimpleRustActor.HotUpdate.Modules.World
 
         private static void OnMsgSkillEffectPush(MapSkillEffectPush push)
         {
+            if (push.Hits != null)
+            {
+                for (int index = 0; index < push.Hits.Count; index++)
+                {
+                    SkillHitEntry hit = push.Hits[index];
+                    if (WorldModel.Entities.TryGetValue(hit.TargetEntityId, out MapEntityBrief brief))
+                    {
+                        brief.Hp = hit.RemainHp;
+                        brief.Shield = hit.RemainShield;
+                        MmoSceneManager.SpawnOrUpdateEntity(brief);
+                    }
+                }
+            }
             CombatFxManager.PlaySkillEffect(push);
         }
 

@@ -112,6 +112,17 @@ namespace SimpleRustActor.HotUpdate.CombatFx
                     // 旋风烈斩 (1003) 等持续跟随区域：高速旋转三段炽焰旋风刀光 + 空心脉冲环 + 龙卷粒子
                     SpawnWhirlwindFx(casterTf, endPos, radius, duration, profession);
                     break;
+                case "zone_tick":
+                case "buff_tick":
+                case "projectile_hit":
+                case "windup_hit":
+                    // 每跳命中/弹道命中/前摇命中仅触发受击火花与飘字，不重复叠加完整大特效
+                    SpawnCastMuzzleSpark(endPos + Vector3.up * 1.0f, ResolveProfessionColor(profession));
+                    break;
+                case "trap_trigger":
+                case "buff_expire_explode":
+                    SpawnBloodBurstFx(endPos);
+                    break;
                 case "projectile":
                     SpawnProjectileFx(startPos, endPos, Mathf.Clamp(duration, 0.25f, 1.2f), effectPush.SkillId, profession);
                     break;

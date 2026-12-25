@@ -1269,7 +1269,7 @@ public sealed class MapWorldEngine
                         PosZ = follow ? caster.PosZ : castPosZ,
                         EffectRadius = radius,
                         IntervalMs = Math.Max(200, intervalMs),
-                        NextTickAtMillis = nowMillis + intervalMs,
+                        NextTickAtMillis = nowMillis,
                         ExpireAtMillis = nowMillis + durationMs,
                         EffectIds = tickEffectIds,
                         BuffIds = tickBuffIds
@@ -1912,6 +1912,18 @@ public sealed class MapWorldEngine
                 {
                     ExecuteEffectById(caster, entity, 0, tickEffId, entity.EntityId, entity.PosX, entity.PosZ, buff.Layer, buff.InstanceId, 0, nowMillis, tickHits);
                 }
+                if (tickHits.Count > 0)
+                {
+                    var buffTickPush = new MapSkillEffectPush
+                    {
+                        CasterEntityId = caster.EntityId,
+                        SkillId = buff.Config.Id,
+                        EffectKind = "buff_tick",
+                        EndPos = new Vector3Proto { X = entity.PosX, Y = entity.PosY, Z = entity.PosZ }
+                    };
+                    buffTickPush.Hits.AddRange(tickHits);
+                    BroadcastToNearbyPlayers(entity, buffTickPush, includeSelf: true);
+                }
             }
 
             if (buff.ExpireAtMillis > 0L && nowMillis >= buff.ExpireAtMillis)
@@ -1992,6 +2004,19 @@ public sealed class MapWorldEngine
                             AddBuff(caster, victim, buffId, 1, 0, nowMillis);
                         }
                     }
+                    if (trapHits.Count > 0)
+                    {
+                        var trapTriggerPush = new MapSkillEffectPush
+                        {
+                            CasterEntityId = caster.EntityId,
+                            SkillId = zone.SkillId,
+                            EffectKind = "trap_trigger",
+                            EndPos = new Vector3Proto { X = zone.PosX, Y = 0f, Z = zone.PosZ },
+                            Radius = zone.EffectRadius
+                        };
+                        trapTriggerPush.Hits.AddRange(trapHits);
+                        BroadcastToNearbyPlayers(caster, trapTriggerPush, includeSelf: true);
+                    }
                     ActiveZones.RemoveAt(zoneIndex);
                 }
             }
@@ -2011,6 +2036,19 @@ public sealed class MapWorldEngine
                     {
                         AddBuff(caster, victim, buffId, 1, 0, nowMillis);
                     }
+                }
+                if (zoneHits.Count > 0)
+                {
+                    var zoneTickPush = new MapSkillEffectPush
+                    {
+                        CasterEntityId = caster.EntityId,
+                        SkillId = zone.SkillId,
+                        EffectKind = "zone_tick",
+                        EndPos = new Vector3Proto { X = zone.PosX, Y = 0f, Z = zone.PosZ },
+                        Radius = zone.EffectRadius
+                    };
+                    zoneTickPush.Hits.AddRange(zoneHits);
+                    BroadcastToNearbyPlayers(caster, zoneTickPush, includeSelf: true);
                 }
             }
         }
