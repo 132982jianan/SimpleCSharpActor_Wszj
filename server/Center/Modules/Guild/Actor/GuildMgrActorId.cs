@@ -2,8 +2,8 @@ using Common.Actor;
 
 namespace Center.Modules.Guild.Actor;
 
-/// <summary>公会管理与区服列表索引单例 ActorId</summary>
-public readonly record struct GuildMgrActorId(int Key) : IActorId
+/// <summary>按 SectorId 分片的公会管理 ActorId（各区服公会 100% 并发隔离，仅加载本区服公会）</summary>
+public readonly record struct GuildMgrActorId(int SectorId) : IActorId
 {
     public static string ActorTypeName
     {
@@ -13,16 +13,8 @@ public readonly record struct GuildMgrActorId(int Key) : IActorId
         }
     }
 
-    public static GuildMgrActorId Instance
-    {
-        get
-        {
-            return new GuildMgrActorId(1);
-        }
-    }
-
     public override string ToString()
     {
-        return Key.ToString();
+        return SectorId.ToString();
     }
 }

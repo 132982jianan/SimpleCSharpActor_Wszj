@@ -2,8 +2,8 @@ using Common.Actor;
 
 namespace Center.Modules.Match.Actor;
 
-/// <summary>跨服副本与 1v1/3v3 竞技场匹配单例 ActorId</summary>
-public readonly record struct MatchActorId(int Key) : IActorId
+/// <summary>按匹配队列键（MatchMode:DungeonId）分片的跨服匹配 ActorId（不同玩法与副本队列 100% 并发撮合）</summary>
+public readonly record struct MatchActorId(string QueueKey) : IActorId
 {
     public static string ActorTypeName
     {
@@ -13,16 +13,8 @@ public readonly record struct MatchActorId(int Key) : IActorId
         }
     }
 
-    public static MatchActorId Instance
-    {
-        get
-        {
-            return new MatchActorId(1);
-        }
-    }
-
     public override string ToString()
     {
-        return Key.ToString();
+        return QueueKey;
     }
 }

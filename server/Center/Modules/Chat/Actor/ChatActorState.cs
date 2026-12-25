@@ -3,9 +3,8 @@ using Proto;
 
 namespace Center.Modules.Chat.Actor;
 
-/// <summary>多频道聊天独占内存状态（维护各频道最近历史消息队列与已从 Redis 恢复的频道集合）</summary>
+/// <summary>单频道聊天独占内存状态（仅持有当前频道的最近历史消息列表）</summary>
 public sealed class ChatActorState : IActorState
 {
-    public Dictionary<string, List<ChatMessageEntry>> ChannelHistories { get; } = new(StringComparer.Ordinal);
-    public HashSet<string> LoadedHistoryKeys { get; } = new(StringComparer.Ordinal);
+    public List<ChatMessageEntry> Messages { get; } = new();
 }

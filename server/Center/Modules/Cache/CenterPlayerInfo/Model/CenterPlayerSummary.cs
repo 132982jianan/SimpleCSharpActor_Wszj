@@ -1,7 +1,7 @@
-namespace Center.Modules.Player.Model;
+namespace Center.Modules.Cache.CenterPlayerInfo.Model;
 
 /// <summary>Center 统一玩家路由与摘要缓存模型（在线与离线角色均缓存于 ConcurrentDictionary，通过 Online 区分在线状态）</summary>
-public sealed class CenterPlayerInfo
+public sealed class CenterPlayerSummary
 {
     public string AccountId { get; set; } = string.Empty;
     public long RoleId { get; set; }

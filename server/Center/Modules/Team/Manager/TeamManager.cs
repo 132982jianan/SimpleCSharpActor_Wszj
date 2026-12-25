@@ -1,5 +1,5 @@
-using Center.Modules.Player;
-using Center.Modules.Player.Model;
+using Center.Modules.Cache.CenterPlayerInfo;
+using Center.Modules.Cache.CenterPlayerInfo.Model;
 using Center.Modules.Team.Actor;
 using Common.Di;
 using Common.Modules.Id;
@@ -14,7 +14,7 @@ namespace Center.Modules.Team.Manager;
 public sealed class TeamManager
 {
     [Inject] private IdService _idService = null!;
-    [Inject] private CenterPlayerMgrService _playerMgrService = null!;
+    [Inject] private CenterPlayerInfoService _playerMgrService = null!;
 
     /*
     功能：（Center.TeamMgrActor 邮箱内）获取或初始化跨服组队状态。
@@ -314,7 +314,7 @@ public sealed class TeamManager
     /*
     功能：（Center.TeamMgrActor 邮箱内）基于 RoleCache 摘要（含在线态）将队伍内存记录组装为下行 TeamInfo Protobuf 结构。
     */
-    private static TeamInfo BuildTeamInfo(TeamRecord teamRecord, Dictionary<long, CenterPlayerInfo> summaryMap)
+    private static TeamInfo BuildTeamInfo(TeamRecord teamRecord, Dictionary<long, CenterPlayerSummary> summaryMap)
     {
         // 1. 初始化队伍基础属性
         var teamInfo = new TeamInfo
@@ -344,9 +344,9 @@ public sealed class TeamManager
     }
 
     /*
-    功能：（Center.TeamMgrActor 邮箱内 -> Center.CenterPlayerMgrService）向队内全部成员定向广播最新 TeamUpdatePush。
+    功能：（Center.TeamMgrActor 邮箱内 -> Center.CenterPlayerInfoService）向队内全部成员定向广播最新 TeamUpdatePush。
     */
-    private void BroadcastTeamUpdate(TeamRecord teamRecord, Dictionary<long, CenterPlayerInfo> summaryMap)
+    private void BroadcastTeamUpdate(TeamRecord teamRecord, Dictionary<long, CenterPlayerSummary> summaryMap)
     {
         // 1. 组装最新队伍信息推送包
         var updatePush = new TeamUpdatePush { Team = BuildTeamInfo(teamRecord, summaryMap) };

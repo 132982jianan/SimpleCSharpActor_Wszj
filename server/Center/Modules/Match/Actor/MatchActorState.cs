@@ -2,11 +2,10 @@ using Common.Actor;
 
 namespace Center.Modules.Match.Actor;
 
-/// <summary>跨服匹配队列独占内存状态</summary>
+/// <summary>单条跨服匹配队列独占内存状态</summary>
 public sealed class MatchActorState : IActorState
 {
-    public Dictionary<string, List<MatchQueueEntry>> Queues { get; } = new();
-    public Dictionary<long, string> RoleQueueKeyMap { get; } = new();
+    public List<MatchQueueEntry> Queue { get; } = new();
 }
 
 /// <summary>单条匹配排队记录</summary>

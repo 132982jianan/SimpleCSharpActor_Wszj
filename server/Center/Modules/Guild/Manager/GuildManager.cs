@@ -1,6 +1,6 @@
 using Center.Modules.Guild.Actor;
-using Center.Modules.Player;
-using Center.Modules.Player.Model;
+using Center.Modules.Cache.CenterPlayerInfo;
+using Center.Modules.Cache.CenterPlayerInfo.Model;
 using Common.Db;
 using Common.Db.Model;
 using Common.Di;
@@ -20,13 +20,13 @@ namespace Center.Modules.Guild.Manager;
 public sealed class GuildManager
 {
     [Inject] private IdService _idService = null!;
-    [Inject] private CenterPlayerMgrService _playerMgrService = null!;
+    [Inject] private CenterPlayerInfoService _playerMgrService = null!;
     [Inject] private GuildProtoManager _guildProtoManager = null!;
     [Inject] private RankConfigModule _rankConfigModule = null!;
     [Inject] private RankRedisManager _rankRedisManager = null!;
 
     /*
-    功能：（Center.GuildMgrActor 邮箱内）获取或初始化全服公会状态：未初始化时从 MongoDB 加载全部公会与成员归属映射并写入 Actor State。
+    功能：（Center.GuildMgrActor 邮箱内）获取或初始化本区服公会状态：未初始化时仅加载当前 SectorId 的公会与成员归属映射并写入 Actor State。
     */
     private static async Task<GuildMgrActorState> EnsureGuildStateAsync(GuildMgrActor guildMgrActor)
     {
@@ -35,9 +35,10 @@ public sealed class GuildManager
             return existingState;
         }
 
+        var sectorId = guildMgrActor.Id.SectorId;
         var guildState = new GuildMgrActorState();
-        var allGuilds = await GameDb.Global.DbGuild.Raw.Find(Builders<DbGuild>.Filter.Empty).ToListAsync();
-        foreach (var dbGuild in allGuilds)
+        var sectorGuilds = await GameDb.Global.DbGuild.Raw.Find(dbGuild => dbGuild.SectorId == sectorId).ToListAsync();
+        foreach (var dbGuild in sectorGuilds)
         {
             guildState.Guilds[dbGuild.GuildId] = dbGuild;
             foreach (var member in dbGuild.Members)
@@ -457,7 +458,7 @@ public sealed class GuildManager
     /*
     功能：（Center.GuildMgrActor 邮箱内）并发向各 RoleCacheActor 拉取当前公会全部成员及会长的摘要映射。
     */
-    private Task<Dictionary<long, CenterPlayerInfo>> LoadGuildMemberSummariesAsync(DbGuild dbGuild)
+    private Task<Dictionary<long, CenterPlayerSummary>> LoadGuildMemberSummariesAsync(DbGuild dbGuild)
     {
         var memberRoleIds = new List<long>(dbGuild.Members.Count + 1) { dbGuild.LeaderRoleId };
         foreach (var member in dbGuild.Members)
@@ -470,7 +471,7 @@ public sealed class GuildManager
     /*
     功能：（Center.GuildMgrActor 邮箱内）依据统一玩家摘要实时统计公会总战力。
     */
-    private static long CalculateGuildTotalPower(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
+    private static long CalculateGuildTotalPower(DbGuild dbGuild, Dictionary<long, CenterPlayerSummary> summaryMap)
     {
         var totalPower = 0L;
         foreach (var member in dbGuild.Members)
@@ -486,7 +487,7 @@ public sealed class GuildManager
     /*
     功能：（Center.GuildMgrActor 邮箱内）将公会持久化文档与实时摘要组装为公会列表摘要 GuildSummary。
     */
-    private static GuildSummary BuildSummary(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
+    private static GuildSummary BuildSummary(DbGuild dbGuild, Dictionary<long, CenterPlayerSummary> summaryMap)
     {
         summaryMap.TryGetValue(dbGuild.LeaderRoleId, out var leaderInfo);
         return new GuildSummary
@@ -506,7 +507,7 @@ public sealed class GuildManager
     /*
     功能：（Center.GuildMgrActor 邮箱内）结合统一玩家摘要（含在线态）组装包含科技等级的完整 GuildDetail。
     */
-    private GuildDetail BuildDetail(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
+    private GuildDetail BuildDetail(DbGuild dbGuild, Dictionary<long, CenterPlayerSummary> summaryMap)
     {
         // 1. 填充公会基础摘要与资金余额
         var detail = new GuildDetail
@@ -534,9 +535,9 @@ public sealed class GuildManager
     }
 
     /*
-    功能：（Center.GuildMgrActor 邮箱内 -> Center.CenterPlayerMgrService）向公会全体在线成员定向广播最新 GuildUpdatePush。
+    功能：（Center.GuildMgrActor 邮箱内 -> Center.CenterPlayerInfoService）向公会全体在线成员定向广播最新 GuildUpdatePush。
     */
-    private void BroadcastGuildUpdate(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
+    private void BroadcastGuildUpdate(DbGuild dbGuild, Dictionary<long, CenterPlayerSummary> summaryMap)
     {
         // 1. 组装公会全量详情推送消息
         var push = new GuildUpdatePush { Guild = BuildDetail(dbGuild, summaryMap) };
@@ -551,7 +552,7 @@ public sealed class GuildManager
     /*
     功能：（Center.GuildMgrActor 邮箱内 -> Redis 排行榜）按公会总战力刷新本区服公会排行榜分数与展示元数据。
     */
-    private async Task UpdateGuildRankAsync(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
+    private async Task UpdateGuildRankAsync(DbGuild dbGuild, Dictionary<long, CenterPlayerSummary> summaryMap)
     {
         // 1. 读取公会排行榜配置，未配置则跳过
         var rankConfig = _rankConfigModule.GetById((int)RankType.Guild);

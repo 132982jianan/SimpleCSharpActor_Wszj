@@ -212,6 +212,7 @@ message CenterGuildJoinAnswer {
 message CenterGuildLeaveAsk {
   int64 roleId = 1;
   proto.GuildLeaveReq req = 2;
+  int32 sectorId = 3;
 }
 message CenterGuildLeaveAnswer {
   bool ok = 1;
@@ -223,6 +224,7 @@ message CenterGuildLeaveAnswer {
 message CenterGuildManageAsk {
   int64 roleId = 1;
   proto.GuildManageReq req = 2;
+  int32 sectorId = 3;
 }
 message CenterGuildManageAnswer {
   bool ok = 1;
@@ -234,6 +236,7 @@ message CenterGuildManageAnswer {
 message CenterGuildDonateAsk {
   int64 roleId = 1;
   proto.GuildDonateReq req = 2;
+  int32 sectorId = 3;
 }
 message CenterGuildDonateAnswer {
   bool ok = 1;
@@ -246,6 +249,7 @@ message CenterGuildDonateAnswer {
 message CenterGuildTechUpgradeAsk {
   int64 roleId = 1;
   proto.GuildTechUpgradeReq req = 2;
+  int32 sectorId = 3;
 }
 message CenterGuildTechUpgradeAnswer {
   bool ok = 1;

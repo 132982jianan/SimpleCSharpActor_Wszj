@@ -2,8 +2,8 @@ using Common.Actor;
 
 namespace Center.Modules.WorldBoss.Actor;
 
-/// <summary>世界 Boss 全局排期与击杀公告单例 ActorId</summary>
-public readonly record struct WorldBossActorId(int Key) : IActorId
+/// <summary>按 SectorId 分片的世界 Boss ActorId（0=跨服世界 Boss，正数=各区服本服世界 Boss，跨服与各区并发查询）</summary>
+public readonly record struct WorldBossActorId(int SectorId) : IActorId
 {
     public static string ActorTypeName
     {
@@ -13,16 +13,8 @@ public readonly record struct WorldBossActorId(int Key) : IActorId
         }
     }
 
-    public static WorldBossActorId Instance
-    {
-        get
-        {
-            return new WorldBossActorId(1);
-        }
-    }
-
     public override string ToString()
     {
-        return Key.ToString();
+        return SectorId.ToString();
     }
 }

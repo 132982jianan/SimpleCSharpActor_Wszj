@@ -135,6 +135,7 @@ public sealed class GuildClientManager
             centerRpcClient.GuildLeaveAsync(new CenterGuildLeaveAsk
             {
                 RoleId = role.RoleId,
+                SectorId = role.SectorId,
                 Req = req
             }, callOptions));
 
@@ -163,6 +164,7 @@ public sealed class GuildClientManager
             centerRpcClient.GuildManageAsync(new CenterGuildManageAsk
             {
                 RoleId = state.DbRole.RoleId,
+                SectorId = state.DbRole.SectorId,
                 Req = req
             }, callOptions));
 
@@ -202,6 +204,7 @@ public sealed class GuildClientManager
             centerRpcClient.GuildDonateAsync(new CenterGuildDonateAsk
             {
                 RoleId = role.RoleId,
+                SectorId = role.SectorId,
                 Req = req
             }, callOptions));
 
@@ -232,6 +235,7 @@ public sealed class GuildClientManager
             centerRpcClient.GuildTechUpgradeAsync(new CenterGuildTechUpgradeAsk
             {
                 RoleId = state.DbRole.RoleId,
+                SectorId = state.DbRole.SectorId,
                 Req = req
             }, callOptions));
 

@@ -2,7 +2,7 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace Common.Db.Model;
 
-/// <summary>公会成员纯业务内嵌文档（展示摘要由 CenterPlayerMgrService 并发缓存提供）</summary>
+/// <summary>公会成员纯业务内嵌文档（展示摘要由 CenterPlayerInfoService 并发缓存提供）</summary>
 public sealed class GuildMemberDoc
 {
     [BsonElement("roleId")] public long RoleId { get; set; }

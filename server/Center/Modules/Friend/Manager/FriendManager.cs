@@ -1,25 +1,24 @@
 using Center.Modules.Friend.Actor;
-using Center.Modules.Player;
+using Center.Modules.Cache.CenterPlayerInfo;
 using Common.Db;
 using Common.Di;
 using Common.Mongo;
-using MongoDB.Driver;
 using Proto;
 using Rpc;
 
 namespace Center.Modules.Friend.Manager;
 
 /*
- 功能：Center 好友与黑名单核心管理器，运行于 FriendActor 邮箱上下文。
- DbFriend 仅保存纯 RoleId 与亲密度关系，好友展示摘要统一从 CenterPlayerMgrService 并发缓存获取。
+ 功能：Center 单角色好友与黑名单核心管理器，运行于按 RoleId 分片的 FriendActor 邮箱上下文。
+ 每个 FriendActor 仅独占加载并维护当前角色自己的 DbFriend，展示摘要统一从 CenterPlayerInfoService 并发缓存获取。
  */
 public sealed class FriendManager
 {
-    [Inject] private CenterPlayerMgrService _playerMgrService = null!;
+    [Inject] private CenterPlayerInfoService _playerMgrService = null!;
     [Inject] private FriendProtoManager _friendProtoManager = null!;
 
     /*
-     功能：（Center.FriendActor 邮箱内）获取或初始化 FriendActor 状态：未初始化时从 MongoDB 全量加载 DbFriend 并写入 Actor State。
+     功能：（Center.FriendActor 邮箱内）获取或初始化当前角色好友状态：未初始化时仅按 RoleId 加载自己的 DbFriend 并写入 Actor State。
      */
     private static async Task<FriendActorState> EnsureFriendStateAsync(FriendActor friendActor)
     {
@@ -28,43 +27,29 @@ public sealed class FriendManager
             return existingState;
         }
 
-        var friendState = new FriendActorState();
-        var allFriendDocs = await GameDb.Global.DbFriend.Raw.Find(Builders<DbFriend>.Filter.Empty).ToListAsync();
-        foreach (var dbFriend in allFriendDocs)
+        var roleId = friendActor.Id.RoleId;
+        var persistedDoc = await GameDb.Global.DbFriend.FindByIdAsync(roleId);
+        if (persistedDoc is null)
         {
-            friendState.FriendDocs[dbFriend.RoleId] = dbFriend;
+            persistedDoc = new DbFriend { RoleId = roleId };
+            await GameDb.Global.DbFriend.InsertAsync(persistedDoc);
         }
 
+        var friendState = new FriendActorState { FriendDoc = persistedDoc };
         friendActor.SetState(friendState);
         return friendState;
     }
 
     /*
-     功能：（Center.FriendActor 邮箱内）从内存读取角色好友文档；新角色不存在时先写入内存再插入落库。
-     */
-    private static async Task<DbFriend> GetOrCreateFriendDocAsync(FriendActorState friendState, long roleId)
-    {
-        if (friendState.FriendDocs.TryGetValue(roleId, out var existingDoc))
-        {
-            return existingDoc;
-        }
-
-        var createdDoc = new DbFriend { RoleId = roleId };
-        friendState.FriendDocs[roleId] = createdDoc;
-        await GameDb.Global.DbFriend.InsertAsync(createdDoc);
-        return createdDoc;
-    }
-
-    /*
-     功能：（Center.FriendActor 邮箱内）从内存读取好友/申请/黑名单 RoleId，并发向各 RoleCacheActor 拉取摘要并结合在线状态组装返回。
+     功能：（Center.FriendActor 邮箱内）从自身内存集合读取好友/申请/黑名单 RoleId，并从 CenterPlayerInfoService 并发获取展示摘要。
      */
     public async Task<CenterFriendListAnswer> HandleFriendListAsync(FriendActor friendActor, CenterFriendListAsk friendListAsk)
     {
-        // 1. 获取或初始化 FriendActor 内存态，并读取当前角色好友关系文档
+        // 1. 获取或初始化当前角色自己的 FriendActor 内存态
         var friendState = await EnsureFriendStateAsync(friendActor);
-        var dbFriend = await GetOrCreateFriendDocAsync(friendState, friendListAsk.RoleId);
+        var dbFriend = friendState.FriendDoc;
 
-        // 2. 收集全部待展示的角色 ID 并并发向 RoleCacheActor 批量拉取摘要
+        // 2. 收集全部待展示的角色 ID 并批量从统一玩家缓存获取摘要
         var friendRoleIds = new List<(long RoleId, int Intimacy)>(dbFriend.Friends.Count);
         var allTargetIds = new List<long>(dbFriend.Friends.Count + dbFriend.Requests.Count + dbFriend.Blacklist.Count);
         foreach (var friendPair in dbFriend.Friends)
@@ -107,32 +92,18 @@ public sealed class FriendManager
     }
 
     /*
-     功能：（Center.FriendActor 邮箱内）校验目标角色存在性后，先在内存态原子执行申请/同意/拒绝/删友/拉黑/解除拉黑/送礼，再同步落库。
+     功能：（Center.FriendActor 邮箱内）仅操作当前角色自己的好友/申请/黑名单集合并落库（双边目标方的同步由 FriendService 在邮箱外串行衔接，杜绝交叉互调死锁）。
      */
     public async Task<CenterFriendActionAnswer> HandleFriendActionAsync(FriendActor friendActor, CenterFriendActionAsk friendActionAsk)
     {
-        // 1. 获取或初始化 FriendActor 内存态，校验目标角色 ID 合法性并通过 RoleCacheActor 确认目标角色存在
         var friendState = await EnsureFriendStateAsync(friendActor);
+        var myFriendDoc = friendState.FriendDoc;
         var friendActionReq = friendActionAsk.Req ?? new FriendActionReq();
-        if (friendActionReq.TargetRoleId <= 0L || friendActionReq.TargetRoleId == friendActionAsk.RoleId)
-        {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendTargetNotFound, Message = "目标玩家非法" };
-        }
-
-        var targetPlayerInfo = await _playerMgrService.GetPlayerInfoAsync(friendActionReq.TargetRoleId);
-        if (targetPlayerInfo is null)
-        {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendTargetNotFound, Message = "目标玩家不存在" };
-        }
-
-        // 2. 获取双方内存好友关系文档
-        var myFriendDoc = await GetOrCreateFriendDocAsync(friendState, friendActionAsk.RoleId);
-        var targetFriendDoc = await GetOrCreateFriendDocAsync(friendState, friendActionReq.TargetRoleId);
-        var myRoleKey = friendActionAsk.RoleId.ToString();
-        var targetRoleKey = friendActionReq.TargetRoleId.ToString();
+        var targetRoleId = friendActionReq.TargetRoleId;
+        var targetRoleKey = targetRoleId.ToString();
         var intimacy = 0;
 
-        // 3. 按操作类型先更新内存关系再落库：1=申请、2=同意、3=拒绝、4=删友、5=拉黑、6=解除拉黑、7=送礼增亲密度
+        // 按操作类型先改自身内存再落库：1=申请校验、2=同意、3=拒绝、4=删友、5=拉黑、6=解除拉黑、7=送礼增亲密度
         switch (friendActionReq.ActionType)
         {
             case 1:
@@ -140,45 +111,39 @@ public sealed class FriendManager
                 {
                     return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendAlreadyExists, Message = "对方已是您的好友" };
                 }
-                if (!targetFriendDoc.Requests.Contains(friendActionAsk.RoleId))
-                {
-                    targetFriendDoc.Requests.Add(friendActionAsk.RoleId);
-                    await GameDb.Global.DbFriend.ReplaceAsync(targetFriendDoc);
-                }
                 break;
 
             case 2:
-                myFriendDoc.Requests.RemoveAll(roleId => roleId == friendActionReq.TargetRoleId);
+                myFriendDoc.Requests.Remove(targetRoleId);
                 myFriendDoc.Friends.TryAdd(targetRoleKey, 0);
-                targetFriendDoc.Friends.TryAdd(myRoleKey, 0);
                 await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
-                await GameDb.Global.DbFriend.ReplaceAsync(targetFriendDoc);
                 break;
 
             case 3:
-                myFriendDoc.Requests.RemoveAll(roleId => roleId == friendActionReq.TargetRoleId);
-                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
+                if (myFriendDoc.Requests.Remove(targetRoleId))
+                {
+                    await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
+                }
                 break;
 
             case 4:
-                myFriendDoc.Friends.Remove(targetRoleKey);
-                targetFriendDoc.Friends.Remove(myRoleKey);
-                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
-                await GameDb.Global.DbFriend.ReplaceAsync(targetFriendDoc);
+                if (myFriendDoc.Friends.Remove(targetRoleKey))
+                {
+                    await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
+                }
                 break;
 
             case 5:
                 myFriendDoc.Friends.Remove(targetRoleKey);
-                if (!myFriendDoc.Blacklist.Contains(friendActionReq.TargetRoleId))
-                {
-                    myFriendDoc.Blacklist.Add(friendActionReq.TargetRoleId);
-                }
+                myFriendDoc.Blacklist.Add(targetRoleId);
                 await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
                 break;
 
             case 6:
-                myFriendDoc.Blacklist.RemoveAll(roleId => roleId == friendActionReq.TargetRoleId);
-                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
+                if (myFriendDoc.Blacklist.Remove(targetRoleId))
+                {
+                    await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
+                }
                 break;
 
             case 7:
@@ -195,7 +160,6 @@ public sealed class FriendManager
                 return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrInvalidParam, Message = "未知好友操作" };
         }
 
-        // 4. 返回操作成功与最新亲密度结果
         return new CenterFriendActionAnswer
         {
             Ok = true,
@@ -203,9 +167,47 @@ public sealed class FriendManager
             Resp = new FriendActionResp
             {
                 Code = ErrorCode.ErrOk,
-                TargetRoleId = friendActionReq.TargetRoleId,
+                TargetRoleId = targetRoleId,
                 Intimacy = intimacy
             }
         };
+    }
+
+    /*
+     功能：（Center.FriendService -> 目标 Center.FriendActor）受理来自对方的双边关系同步（1=收到申请、2=对方同意加友、4=对方解除好友），先改内存再落库。
+     */
+    public async Task<FriendSyncAnswer> HandleFriendSyncAsync(FriendActor friendActor, FriendSyncAsk friendSyncAsk)
+    {
+        var friendState = await EnsureFriendStateAsync(friendActor);
+        var targetFriendDoc = friendState.FriendDoc;
+        var fromRoleId = friendSyncAsk.FromRoleId;
+        var fromRoleKey = fromRoleId.ToString();
+        var changed = false;
+
+        switch (friendSyncAsk.ActionType)
+        {
+            case 1:
+                if (!targetFriendDoc.Friends.ContainsKey(fromRoleKey) && !targetFriendDoc.Blacklist.Contains(fromRoleId))
+                {
+                    changed = targetFriendDoc.Requests.Add(fromRoleId);
+                }
+                break;
+
+            case 2:
+                targetFriendDoc.Requests.Remove(fromRoleId);
+                changed = targetFriendDoc.Friends.TryAdd(fromRoleKey, 0);
+                break;
+
+            case 4:
+                changed = targetFriendDoc.Friends.Remove(fromRoleKey);
+                break;
+        }
+
+        if (changed)
+        {
+            await GameDb.Global.DbFriend.ReplaceAsync(targetFriendDoc);
+        }
+
+        return new FriendSyncAnswer { Ok = true };
     }
 }

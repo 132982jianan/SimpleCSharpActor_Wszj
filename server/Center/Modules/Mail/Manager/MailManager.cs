@@ -1,5 +1,5 @@
 using Center.Modules.Mail.Actor;
-using Center.Modules.Player;
+using Center.Modules.Cache.CenterPlayerInfo;
 using Common.Db;
 using Common.Db.Model;
 using Common.Di;
@@ -22,7 +22,7 @@ public sealed class MailManager
     private const long DefaultExpireDurationMillis = 30L * 86_400_000L;
 
     [Inject] private IdService _idService = null!;
-    [Inject] private CenterPlayerMgrService _playerMgrService = null!;
+    [Inject] private CenterPlayerInfoService _playerMgrService = null!;
     [Inject] private MailProtoManager _mailProtoManager = null!;
 
     /*

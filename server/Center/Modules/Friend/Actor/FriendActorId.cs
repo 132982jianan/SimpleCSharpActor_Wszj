@@ -2,8 +2,8 @@ using Common.Actor;
 
 namespace Center.Modules.Friend.Actor;
 
-/// <summary>好友领域单例 ActorId（保证双边加友/删友原子无死锁）</summary>
-public readonly record struct FriendActorId(int Key) : IActorId
+/// <summary>按 RoleId 分片的好友领域 ActorId（单玩家独立邮箱，不同玩家 100% 并发无锁）</summary>
+public readonly record struct FriendActorId(long RoleId) : IActorId
 {
     public static string ActorTypeName
     {
@@ -13,16 +13,8 @@ public readonly record struct FriendActorId(int Key) : IActorId
         }
     }
 
-    public static FriendActorId Instance
-    {
-        get
-        {
-            return new FriendActorId(1);
-        }
-    }
-
     public override string ToString()
     {
-        return Key.ToString();
+        return RoleId.ToString();
     }
 }

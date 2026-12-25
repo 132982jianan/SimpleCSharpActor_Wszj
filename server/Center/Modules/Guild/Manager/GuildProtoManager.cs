@@ -1,4 +1,4 @@
-using Center.Modules.Player.Model;
+using Center.Modules.Cache.CenterPlayerInfo.Model;
 using Common.Db.Model;
 using Proto;
 
@@ -10,9 +10,9 @@ namespace Center.Modules.Guild.Manager;
 public sealed class GuildProtoManager
 {
     /*
-     功能：（Center.GuildMgrActor 邮箱内）结合 CenterPlayerInfo 摘要（含在线态）组装下行 GuildMemberEntry。
+     功能：（Center.GuildMgrActor 邮箱内）结合 CenterPlayerSummary 摘要（含在线态）组装下行 GuildMemberEntry。
      */
-    public GuildMemberEntry BuildGuildMemberEntry(GuildMemberDoc memberDoc, CenterPlayerInfo? playerInfo)
+    public GuildMemberEntry BuildGuildMemberEntry(GuildMemberDoc memberDoc, CenterPlayerSummary? playerInfo)
     {
         return new GuildMemberEntry
         {

@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Center.Modules.Player.Model;
+using Center.Modules.Cache.CenterPlayerInfo.Model;
 using Common.Db;
 using Common.Di;
 using Common.Mongo;
@@ -9,21 +9,21 @@ using Google.Protobuf;
 using MongoDB.Driver;
 using Rpc;
 
-namespace Center.Modules.Player.Manager;
+namespace Center.Modules.Cache.CenterPlayerInfo.Manager;
 
 /*
- 功能：Center 全服玩家在线路由与摘要统一缓存管理器。
+ 功能：Center 全服玩家摘要与在线路由统一缓存管理器。
  使用单个 ConcurrentDictionary 同时维护在线路由与离线角色摘要缓存（Online 标识在线态）：
  在线角色直接命中内存实时数据；未命中缓存的离线角色自动从 MongoDB 拉取并写入字典缓存。
  */
-public sealed class CenterPlayerMgrManager
+public sealed class CenterPlayerInfoManager
 {
     [Inject] private Cluster _cluster = null!;
 
-    private readonly ConcurrentDictionary<long, CenterPlayerInfo> _players = new();
+    private readonly ConcurrentDictionary<long, CenterPlayerSummary> _players = new();
 
     /*
-     功能：（CenterRpcImpl -> CenterPlayerMgrManager）并发登记或更新在线玩家路由与摘要（Online=true），保留既有跨服队伍绑定。
+     功能：（CenterRpcImpl -> CenterPlayerInfoManager）并发登记或更新在线玩家路由与摘要（Online=true），保留既有跨服队伍绑定。
      */
     public Task<CenterPlayerOnlineAnswer> HandlePlayerOnlineAsync(CenterPlayerOnlineAsk onlineAsk)
     {
@@ -36,7 +36,7 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（CenterRpcImpl -> CenterPlayerMgrManager）按有效非零字段增量更新在线角色的当前节点、等级、战力、地图分线与公会信息。
+     功能：（CenterRpcImpl -> CenterPlayerInfoManager）按有效非零字段增量更新在线角色的当前节点、等级、战力、地图分线与公会信息。
      */
     public Task<CenterPlayerUpdateAnswer> HandlePlayerUpdateAsync(CenterPlayerUpdateAsk updateAsk)
     {
@@ -72,7 +72,7 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（CenterRpcImpl -> CenterPlayerMgrManager）校验来源节点匹配后将角色置为离线（Online=false），保留其最新摘要缓存供离线查询。
+     功能：（CenterRpcImpl -> CenterPlayerInfoManager）校验来源节点匹配后将角色置为离线（Online=false），保留其最新摘要缓存供离线查询。
      */
     public Task<CenterPlayerOfflineAnswer> HandlePlayerOfflineAsync(CenterPlayerOfflineAsk offlineAsk)
     {
@@ -88,7 +88,7 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（CenterRpcImpl -> CenterPlayerMgrManager）查询指定角色当前是否在线及其所在节点、公会、队伍与基础展示信息。
+     功能：（CenterRpcImpl -> CenterPlayerInfoManager）查询指定角色当前是否在线及其所在节点、公会、队伍与基础展示信息。
      */
     public Task<CenterQueryOnlineRoleAnswer> HandleQueryOnlineAsync(CenterQueryOnlineRoleAsk queryAsk)
     {
@@ -112,9 +112,9 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（Center 各业务领域 -> CenterPlayerMgrManager）获取单个角色摘要信息：优先命中内存并发字典，未命中则从 MongoDB 拉取并存入字典缓存。
+     功能：（Center 各业务领域 -> CenterPlayerInfoManager）获取单个角色摘要信息：优先命中内存并发字典，未命中则从 MongoDB 拉取并存入字典缓存。
      */
-    public async Task<CenterPlayerInfo?> GetPlayerInfoAsync(long roleId)
+    public async Task<CenterPlayerSummary?> GetPlayerInfoAsync(long roleId)
     {
         if (roleId <= 0L)
         {
@@ -137,11 +137,11 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（Center 好友/公会/组队等领域 -> CenterPlayerMgrManager）批量获取多个角色摘要信息：已缓存角色直读内存，缺失角色单次批量查库并写入字典缓存。
+     功能：（Center 好友/公会/组队等领域 -> CenterPlayerInfoManager）批量获取多个角色摘要信息：已缓存角色直读内存，缺失角色单次批量查库并写入字典缓存。
      */
-    public async Task<Dictionary<long, CenterPlayerInfo>> GetPlayerInfosAsync(IEnumerable<long> roleIds)
+    public async Task<Dictionary<long, CenterPlayerSummary>> GetPlayerInfosAsync(IEnumerable<long> roleIds)
     {
-        var resultMap = new Dictionary<long, CenterPlayerInfo>();
+        var resultMap = new Dictionary<long, CenterPlayerSummary>();
         var missingRoleIds = new HashSet<long>();
 
         foreach (var roleId in roleIds)
@@ -182,7 +182,7 @@ public sealed class CenterPlayerMgrManager
     /*
      功能：（Center 并发只读上下文）查询指定角色的实时在线快照（离线时返回 null）。
      */
-    public CenterPlayerInfo? TryGetOnlineSnapshot(long roleId)
+    public CenterPlayerSummary? TryGetOnlineSnapshot(long roleId)
     {
         return _players.TryGetValue(roleId, out var playerInfo) && playerInfo.Online ? playerInfo : null;
     }
@@ -190,13 +190,13 @@ public sealed class CenterPlayerMgrManager
     /*
      功能：（Center 并发只读上下文）拷贝返回当前全服所有在线玩家快照列表。
      */
-    public List<CenterPlayerInfo> GetAllOnlineSnapshots()
+    public List<CenterPlayerSummary> GetAllOnlineSnapshots()
     {
         return _players.Values.Where(playerInfo => playerInfo.Online).ToList();
     }
 
     /*
-     功能：（Center.TeamMgrActor -> CenterPlayerMgrManager）更新指定角色的跨服队伍 ID 绑定。
+     功能：（Center.TeamMgrActor -> CenterPlayerInfoManager）更新指定角色的跨服队伍 ID 绑定。
      */
     public void UpdateTeamBinding(long roleId, long teamId)
     {
@@ -207,7 +207,7 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（Center.GuildMgrActor -> CenterPlayerMgrManager）更新指定角色的公会 ID 绑定。
+     功能：（Center.GuildMgrActor -> CenterPlayerInfoManager）更新指定角色的公会 ID 绑定。
      */
     public void UpdateGuildBinding(long roleId, long guildId)
     {
@@ -218,7 +218,7 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（Center 各领域 -> CenterPlayerMgrManager -> 目标 Game）查找在线角色所在 Game 节点并异步投递定向下行推送。
+     功能：（Center 各领域 -> CenterPlayerInfoManager -> 目标 Game）查找在线角色所在 Game 节点并异步投递定向下行推送。
      */
     public void PushToRole(long roleId, IMessage pushMessage)
     {
@@ -240,7 +240,7 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（Center 各领域 -> CenterPlayerMgrManager -> 全部 Game）向全部在线 Game 节点广播指定区服或全服下行消息。
+     功能：（Center 各领域 -> CenterPlayerInfoManager -> 全部 Game）向全部在线 Game 节点广播指定区服或全服下行消息。
      */
     public void BroadcastOnline(int sectorId, IMessage pushMessage)
     {
@@ -257,11 +257,11 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（CenterPlayerMgrManager 内部转换）从上线请求构造在线状态（Online=true）的玩家路由与摘要条目。
+     功能：（CenterPlayerInfoManager 内部转换）从上线请求构造在线状态（Online=true）的玩家路由与摘要条目。
      */
-    private static CenterPlayerInfo BuildOnlinePlayerInfo(CenterPlayerOnlineAsk onlineAsk, long teamId)
+    private static CenterPlayerSummary BuildOnlinePlayerInfo(CenterPlayerOnlineAsk onlineAsk, long teamId)
     {
-        return new CenterPlayerInfo
+        return new CenterPlayerSummary
         {
             AccountId = onlineAsk.AccountId,
             RoleId = onlineAsk.RoleId,
@@ -280,11 +280,11 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-     功能：（CenterPlayerMgrManager 内部转换）从角色持久化文档构造离线状态（Online=false）的玩家摘要缓存条目。
+     功能：（CenterPlayerInfoManager 内部转换）从角色持久化文档构造离线状态（Online=false）的玩家摘要缓存条目。
      */
-    private static CenterPlayerInfo BuildOfflinePlayerInfo(DbRole dbRole)
+    private static CenterPlayerSummary BuildOfflinePlayerInfo(DbRole dbRole)
     {
-        return new CenterPlayerInfo
+        return new CenterPlayerSummary
         {
             AccountId = dbRole.AccountId,
             RoleId = dbRole.RoleId,

@@ -2,8 +2,8 @@ using Common.Actor;
 
 namespace Center.Modules.Chat.Actor;
 
-/// <summary>多频道聊天单例 ActorId</summary>
-public readonly record struct ChatActorId(int Key) : IActorId
+/// <summary>按频道键（世界/区服/公会/队伍/私聊对）分片的聊天 ActorId（不同频道 100% 并发隔离）</summary>
+public readonly record struct ChatActorId(string ChannelKey) : IActorId
 {
     public static string ActorTypeName
     {
@@ -13,16 +13,8 @@ public readonly record struct ChatActorId(int Key) : IActorId
         }
     }
 
-    public static ChatActorId Instance
-    {
-        get
-        {
-            return new ChatActorId(1);
-        }
-    }
-
     public override string ToString()
     {
-        return Key.ToString();
+        return ChannelKey;
     }
 }

@@ -9,7 +9,7 @@ using Rpc;
 namespace Center.Modules.Chat;
 
 /*
- 功能：Center 多频道聊天对外唯一服务入口，负责向 ChatActor 投递发消息与拉历史请求及承接邮箱回调。
+ 功能：Center 多频道聊天对外唯一服务入口，按频道键路由至各自独立的 ChatActor 实现不同频道 100% 并发处理。
  */
 public sealed class ChatService : IService
 {
@@ -17,12 +17,21 @@ public sealed class ChatService : IService
     [Inject] private ChatManager _chatManager = null!;
 
     /*
-     功能：（CenterRpcImpl -> Center.ChatActor）向 ChatActor 发起发送多频道聊天消息 CallProtoAsync 请求。
+     功能：（CenterRpcImpl -> Center.ChatActor）按频道键向对应 ChatActor 发起发送多频道聊天消息请求。
      */
     public async Task<CenterChatSendAnswer> ChatSendAsync(CenterChatSendAsk chatSendAsk)
     {
+        var chatSendReq = chatSendAsk.Req ?? new ChatSendReq();
+        var channelKey = ChatManager.ResolveChannelKey(
+            chatSendReq.Channel,
+            chatSendAsk.SectorId,
+            chatSendAsk.GuildId,
+            chatSendAsk.TeamId,
+            chatSendAsk.RoleId,
+            chatSendReq.TargetRoleId);
+
         var answer = await _actorManager.CallProtoAsync<ChatActorId, ChatActorState, CenterChatSendAsk, CenterChatSendAnswer>(
-            ChatActorId.Instance,
+            new ChatActorId(channelKey),
             chatSendAsk);
         return answer ?? new CenterChatSendAnswer
         {
@@ -33,12 +42,21 @@ public sealed class ChatService : IService
     }
 
     /*
-     功能：（CenterRpcImpl -> Center.ChatActor）向 ChatActor 发起拉取频道聊天历史 CallProtoAsync 请求。
+     功能：（CenterRpcImpl -> Center.ChatActor）按频道键向对应 ChatActor 发起拉取频道聊天历史请求。
      */
     public async Task<CenterChatHistoryAnswer> ChatHistoryAsync(CenterChatHistoryAsk chatHistoryAsk)
     {
+        var chatHistoryReq = chatHistoryAsk.Req ?? new ChatHistoryReq();
+        var channelKey = ChatManager.ResolveChannelKey(
+            chatHistoryReq.Channel,
+            chatHistoryAsk.SectorId,
+            chatHistoryAsk.GuildId,
+            chatHistoryAsk.TeamId,
+            chatHistoryAsk.RoleId,
+            chatHistoryReq.TargetRoleId);
+
         var answer = await _actorManager.CallProtoAsync<ChatActorId, ChatActorState, CenterChatHistoryAsk, CenterChatHistoryAnswer>(
-            ChatActorId.Instance,
+            new ChatActorId(channelKey),
             chatHistoryAsk);
         return answer ?? new CenterChatHistoryAnswer
         {
@@ -49,7 +67,7 @@ public sealed class ChatService : IService
     }
 
     /*
-     功能：（Center.ChatActor 邮箱内）受理多频道聊天发送消息，委托 ChatManager 缓存历史并按频道分发推送。
+     功能：（Center.ChatActor 邮箱内）受理单频道聊天发送消息，委托 ChatManager 缓存历史并按频道分发推送。
      */
     public Task<CenterChatSendAnswer> HandleChatSendAsync(ChatActor chatActor, CenterChatSendAsk chatSendAsk)
     {
@@ -57,7 +75,7 @@ public sealed class ChatService : IService
     }
 
     /*
-     功能：（Center.ChatActor 邮箱内）受理频道聊天历史查询消息，委托 ChatManager 从内存历史队列读取返回。
+     功能：（Center.ChatActor 邮箱内）受理单频道聊天历史查询消息，委托 ChatManager 从内存历史队列读取返回。
      */
     public Task<CenterChatHistoryAnswer> HandleChatHistoryAsync(ChatActor chatActor, CenterChatHistoryAsk chatHistoryAsk)
     {

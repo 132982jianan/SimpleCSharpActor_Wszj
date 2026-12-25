@@ -451,3 +451,12 @@ message MailSendAnswer {
   bool ok = 1;
   int64 mailId = 2;
 }
+
+// ==================== Center.FriendActor 内部双边同步消息 ====================
+message FriendSyncAsk {
+  int32 actionType = 1; // 1=收到好友申请 2=对方同意成为好友 4=对方解除好友关系
+  int64 fromRoleId = 2;
+}
+message FriendSyncAnswer {
+  bool ok = 1;
+}

@@ -13,8 +13,8 @@ using Center.Modules.Mail;
 using Center.Modules.Mail.Manager;
 using Center.Modules.Match;
 using Center.Modules.Match.Manager;
-using Center.Modules.Player;
-using Center.Modules.Player.Manager;
+using Center.Modules.Cache.CenterPlayerInfo;
+using Center.Modules.Cache.CenterPlayerInfo.Manager;
 using Center.Modules.Team;
 using Center.Modules.Team.Manager;
 using Center.Modules.WorldBoss;
@@ -35,8 +35,8 @@ public static class CenterStart
 {
     public static void RegisterBeans(DiContainer diContainer)
     {
-        diContainer.Provide(new CenterPlayerMgrManager());            // 全服玩家路由与摘要统一并发缓存管理器
-        diContainer.ProvideService(new CenterPlayerMgrService());     // 全服玩家路由与摘要领域服务
+        diContainer.Provide(new CenterPlayerInfoManager());            // 全服玩家路由与摘要统一并发缓存管理器
+        diContainer.ProvideService(new CenterPlayerInfoService());     // 全服玩家路由与摘要领域服务
         diContainer.Provide(new CrossMapRouteManager());              // 跨服公共图分线与动态副本调度管理器
         diContainer.ProvideService(new CrossMapRouteService());       // 跨服地图分线路由领域服务
         diContainer.Provide(new GuildProtoManager());                 // 公会 Protobuf 协议组装管理器
@@ -60,7 +60,6 @@ public static class CenterStart
         diContainer.Provide(new MailManager());                       // 按 RoleId 分片的邮件内存缓存与异步批量刷盘管理器
         diContainer.ProvideService(new MailService());                // 邮件领域服务
 
-        diContainer.ProvideActorHandler(new CrossMapRouteActorHandler());   // CrossMapRouteActor 绑定器
         diContainer.ProvideActorHandler(new GuildMgrActorHandler());        // GuildMgrActor 绑定器
         diContainer.ProvideActorHandler(new AuctionActorHandler());         // AuctionActor 绑定器
         diContainer.ProvideActorHandler(new TeamMgrActorHandler());         // TeamMgrActor 绑定器
@@ -78,7 +77,7 @@ public static class CenterStart
 
         var daemonRpcImpl = DiContainer.Global.MustGet<DaemonRpcImpl>();
         var mailService = DiContainer.Global.MustGet<MailService>();
-        var playerMgrService = DiContainer.Global.MustGet<CenterPlayerMgrService>();
+        var playerMgrService = DiContainer.Global.MustGet<CenterPlayerInfoService>();
         daemonRpcImpl.OpsMailHandler = opsMailAsk => mailService.HandleOpsMailAsync(opsMailAsk);
         daemonRpcImpl.NodeMetricsProvider = () => (playerMgrService.GetAllOnlineSnapshots().Count, 0);
 
