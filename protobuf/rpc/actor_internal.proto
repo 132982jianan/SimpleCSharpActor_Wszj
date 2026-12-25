@@ -5,6 +5,7 @@ package rpc;
 import "common.proto";
 import "map.proto";
 import "combat.proto";
+import "guild.proto";
 import "social_chat.proto";
 
 // ==================== SessionActor 内部消息 ====================
@@ -452,11 +453,92 @@ message MailSendAnswer {
   int64 mailId = 2;
 }
 
-// ==================== Center.FriendActor 内部双边同步消息 ====================
-message FriendSyncAsk {
-  int32 actionType = 1; // 1=收到好友申请 2=对方同意成为好友 4=对方解除好友关系
-  int64 fromRoleId = 2;
+// ==================== Center.FriendMgrActor -> Center.FriendActor 内部消息 ====================
+message FriendSnapshotAsk {
+  int64 peerRoleId = 1;
 }
-message FriendSyncAnswer {
+message FriendSnapshotAnswer {
+  int32 friendCount = 1;
+  bool isFriend = 2;
+  bool isBlacklisted = 3;
+  bool hasRequest = 4;
+}
+
+message FriendApplyBilateralAsk {
+  int32 actionType = 1; // 1=申请 2=同意 3=拒绝 4=删友 5=拉黑
+  int64 peerRoleId = 2;
+  bool isInitiator = 3;
+}
+message FriendApplyBilateralAnswer {
   bool ok = 1;
+}
+
+// ==================== Center.GuildMgrActor -> Center.GuildActor 内部消息 ====================
+message GuildCreateInitAsk {
+  int64 guildId = 1;
+  int32 sectorId = 2;
+  string name = 3;
+  string notice = 4;
+  int64 leaderRoleId = 5;
+  string leaderName = 6;
+}
+message GuildCreateInitAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.GuildDetail guild = 4;
+}
+
+message GuildJoinMemberAsk {
+  int64 roleId = 1;
+}
+message GuildJoinMemberAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  string guildName = 4;
+  proto.GuildDetail guild = 5;
+}
+
+message GuildLeaveMemberAsk {
+  int64 roleId = 1;
+  bool dissolve = 2;
+}
+message GuildLeaveMemberAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  bool dissolved = 4;
+  string guildName = 5;
+  repeated int64 removedRoleIds = 6;
+}
+
+message GuildManageMembershipAsk {
+  int64 operatorRoleId = 1;
+  int32 actionType = 2; // 1=审批通过 2=拒绝申请 3=踢出成员
+  int64 targetRoleId = 3;
+}
+message GuildManageMembershipAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  bool joined = 4;
+  bool kicked = 5;
+  proto.GuildDetail guild = 6;
+}
+
+message GuildRemoveApplicantAsk {
+  int64 roleId = 1;
+}
+message GuildRemoveApplicantAnswer {
+  bool ok = 1;
+}
+
+message GuildSnapshotAsk {
+  bool includeDetail = 1;
+}
+message GuildSnapshotAnswer {
+  bool ok = 1;
+  proto.GuildSummary summary = 2;
+  proto.GuildDetail detail = 3;
 }

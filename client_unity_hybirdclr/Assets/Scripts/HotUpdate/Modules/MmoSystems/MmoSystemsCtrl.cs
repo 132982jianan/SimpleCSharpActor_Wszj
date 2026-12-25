@@ -286,6 +286,11 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
                 string okTip = resp.Intimacy > 0 ? $"操作成功！当前好感度 {resp.Intimacy}" : "好友操作成功！";
                 if (CheckCode(resp.Code, okTip))
                 {
+                    if (resp.TargetRoleId > 0L)
+                    {
+                        FriendRecommends.RemoveAll(item => item.RoleId == resp.TargetRoleId);
+                        EventBus.Emit(EventConst.FriendUpdatedEvent);
+                    }
                     RequestFriendList();
                 }
             });

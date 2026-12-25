@@ -238,7 +238,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
 
     // ==================== 好友领域 ====================
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendActor）受理查询好友、申请与黑名单列表 gRPC 请求，委托 FriendService 投递 FriendActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendMgrActor）受理查询好友、申请与黑名单列表 gRPC 请求，委托 FriendService 投递 FriendMgrActor。
     */
     public override Task<CenterFriendListAnswer> FriendList(CenterFriendListAsk request, ServerCallContext context)
     {
@@ -246,7 +246,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendActor）受理好友关系操作 gRPC 请求，委托 FriendService 投递 FriendActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendMgrActor）受理好友关系操作 gRPC 请求，委托 FriendService 投递 FriendMgrActor。
     */
     public override Task<CenterFriendActionAnswer> FriendAction(CenterFriendActionAsk request, ServerCallContext context)
     {

@@ -61,9 +61,11 @@ public static class CenterStart
         diContainer.ProvideService(new MailService());                // 邮件领域服务
 
         diContainer.ProvideActorHandler(new GuildMgrActorHandler());        // GuildMgrActor 绑定器
+        diContainer.ProvideActorHandler(new GuildActorHandler());           // GuildActor 绑定器
         diContainer.ProvideActorHandler(new AuctionActorHandler());         // AuctionActor 绑定器
         diContainer.ProvideActorHandler(new TeamMgrActorHandler());         // TeamMgrActor 绑定器
         diContainer.ProvideActorHandler(new MatchActorHandler());           // MatchActor 绑定器
+        diContainer.ProvideActorHandler(new FriendMgrActorHandler());       // FriendMgrActor 绑定器
         diContainer.ProvideActorHandler(new FriendActorHandler());          // FriendActor 绑定器
         diContainer.ProvideActorHandler(new ChatActorHandler());            // ChatActor 绑定器
         diContainer.ProvideActorHandler(new WorldBossActorHandler());       // WorldBossActor 绑定器

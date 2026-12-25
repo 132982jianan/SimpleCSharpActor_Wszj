@@ -17,6 +17,7 @@ public sealed class DbFriend : IDbDocument<long>
     [BsonId] public long RoleId { get; set; }
     [BsonElement("friends")] public Dictionary<string, int> Friends { get; set; } = new();
     [BsonElement("requests")] public HashSet<long> Requests { get; set; } = new();
+    [BsonElement("sentRequests")] public HashSet<long> SentRequests { get; set; } = new();
     [BsonElement("blacklist")] public HashSet<long> Blacklist { get; set; } = new();
 
     public long GetId()

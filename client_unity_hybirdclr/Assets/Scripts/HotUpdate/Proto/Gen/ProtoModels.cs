@@ -332,6 +332,9 @@ namespace SimpleRustActor.HotUpdate.Proto
         /// <summary>聊天内容为空或超长</summary>
         [ProtoEnum]
         ChatContentInvalid = 616,
+        /// <summary>好友数量已达上限</summary>
+        [ProtoEnum]
+        FriendLimitReached = 617,
         /// <summary>拍品不存在或已成交下架</summary>
         [ProtoEnum]
         AuctionItemNotFound = 701,

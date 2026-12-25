@@ -7,7 +7,7 @@ using Rpc;
 
 namespace Center.Modules.ActorHandler;
 
-/// <summary>FriendActor 邮箱消息绑定器（按 RoleId 分片隔离，单玩家独立邮箱高并发处理）</summary>
+/// <summary>FriendActor 邮箱消息绑定器（按 RoleId 分片，高并发处理单人查询、送礼、解除拉黑与来自 FriendMgrActor 的状态提交）</summary>
 public sealed class FriendActorHandler : IActorHandler
 {
     [Inject] private FriendService _friendService = null!;
@@ -18,15 +18,18 @@ public sealed class FriendActorHandler : IActorHandler
 
         /*******************玩家请求*******************/
 
-        //功能：（Game.PlayerActor -> Center.FriendActor）查询当前角色自己的好友、申请与黑名单列表。
+        //功能：（Game.PlayerActor -> Center.FriendActor）高并发查询当前角色的好友、申请、黑名单与推荐好友列表。
         actorGroup.ProtoRequestSpawn<CenterFriendListAsk, CenterFriendListAnswer>((friendActor, friendListAsk, _) => _friendService.HandleFriendListAsync(friendActor, friendListAsk));
 
-        //功能：（Game.PlayerActor -> Center.FriendActor）执行当前角色自身的好友申请校验/同意/拒绝/删友/拉黑/解除拉黑/赠礼操作。
-        actorGroup.ProtoRequestSpawn<CenterFriendActionAsk, CenterFriendActionAnswer>((friendActor, friendActionAsk, _) => _friendService.HandleFriendActionAsync(friendActor, friendActionAsk));
+        //功能：（Game.PlayerActor -> Center.FriendActor）高并发处理单边好友操作（6=移出黑名单、7=送礼加好感，无需串行校验对方上限）。
+        actorGroup.ProtoRequestSpawn<CenterFriendActionAsk, CenterFriendActionAnswer>((friendActor, friendActionAsk, _) => _friendService.HandleSingleFriendActionAsync(friendActor, friendActionAsk));
 
         /*******************非玩家请求*******************/
 
-        //功能：（Center.FriendService -> 目标 Center.FriendActor）双边好友操作（申请/同意/删友）同步更新目标角色自身集合。
-        actorGroup.ProtoRequestSpawn<FriendSyncAsk, FriendSyncAnswer>((friendActor, friendSyncAsk, _) => _friendService.HandleFriendSyncAsync(friendActor, friendSyncAsk));
+        //功能：（Center.FriendMgrActor -> Center.FriendActor）读取单角色相对目标的好友数量、关系与拉黑快照，供双边上限校验使用。
+        actorGroup.ProtoRequestSpawn<FriendSnapshotAsk, FriendSnapshotAnswer>((friendActor, snapshotAsk, _) => _friendService.HandleFriendSnapshotAsync(friendActor, snapshotAsk));
+
+        //功能：（Center.FriendMgrActor -> Center.FriendActor）提交已通过上限校验的双边好友关系变更（1=申请、2=同意、3=拒绝、4=删友、5=拉黑）并落库。
+        actorGroup.ProtoRequestSpawn<FriendApplyBilateralAsk, FriendApplyBilateralAnswer>((friendActor, applyAsk, _) => _friendService.HandleApplyBilateralAsync(friendActor, applyAsk));
     }
 }

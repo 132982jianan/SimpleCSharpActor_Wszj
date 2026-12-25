@@ -1,6 +1,5 @@
 using Center.Modules.Friend.Actor;
 using Center.Modules.Friend.Manager;
-using Center.Modules.Cache.CenterPlayerInfo;
 using Common.Actor;
 using Common.Di;
 using Common.Service;
@@ -10,16 +9,17 @@ using Rpc;
 namespace Center.Modules.Friend;
 
 /*
- 功能：Center 好友领域对外唯一服务入口，按 RoleId 路由至各自独立的 FriendActor，并在邮箱外协调双边关系同步（零交叉互调死锁）。
+ 功能：Center 好友领域对外唯一服务入口，采用两层 Actor 分流：
+ 1. 列表查询、移出黑名单(6)、送礼加好感(7) 等单角色操作直连 FriendActor(RoleId) 高并发执行；
+ 2. 申请(1)、同意(2)、拒绝(3)、删友(4)、拉黑(5) 等涉及双边关系与双方好友上限的操作串行路由至单例 FriendMgrActor，再单向提交给双方 FriendActor。
  */
 public sealed class FriendService : IService
 {
     [Inject] private ActorManager _actorManager = null!;
-    [Inject] private CenterPlayerInfoService _playerMgrService = null!;
     [Inject] private FriendManager _friendManager = null!;
 
     /*
-     功能：（CenterRpcImpl -> Center.FriendActor）向目标角色专属 FriendActor 发起好友、申请与黑名单列表查询请求。
+     功能：（CenterRpcImpl -> Center.FriendActor）直连目标角色专属 FriendActor 高并发查询好友、申请、黑名单与推荐列表。
      */
     public async Task<CenterFriendListAnswer> FriendListAsync(CenterFriendListAsk friendListAsk)
     {
@@ -35,53 +35,37 @@ public sealed class FriendService : IService
     }
 
     /*
-     功能：（CenterRpcImpl -> Center.FriendActor）先校验目标存在并执行己方 FriendActor，再对双边操作（申请/同意/删友）同步至目标 FriendActor。
+     功能：（CenterRpcImpl -> Center.FriendActor / Center.FriendMgrActor）按操作类型分流：单边操作直连 FriendActor 高并发执行，双边上限操作串行进入 FriendMgrActor。
      */
     public async Task<CenterFriendActionAnswer> FriendActionAsync(CenterFriendActionAsk friendActionAsk)
     {
-        var friendActionReq = friendActionAsk.Req ?? new FriendActionReq();
-        var targetRoleId = friendActionReq.TargetRoleId;
-        if (targetRoleId <= 0L || targetRoleId == friendActionAsk.RoleId)
+        var actionType = friendActionAsk.Req?.ActionType ?? 0;
+        if (actionType is 6 or 7)
         {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendTargetNotFound, Message = "目标玩家非法" };
+            var singleAnswer = await _actorManager.CallProtoAsync<FriendActorId, FriendActorState, CenterFriendActionAsk, CenterFriendActionAnswer>(
+                new FriendActorId(friendActionAsk.RoleId),
+                friendActionAsk);
+            return singleAnswer ?? new CenterFriendActionAnswer
+            {
+                Ok = false,
+                ErrorCode = (int)ErrorCode.ErrServerBusy,
+                Message = "好友服务繁忙"
+            };
         }
 
-        var targetPlayerInfo = await _playerMgrService.GetPlayerInfoAsync(targetRoleId);
-        if (targetPlayerInfo is null)
-        {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.FriendTargetNotFound, Message = "目标玩家不存在" };
-        }
-
-        // 1. 先在己方 FriendActor 邮箱内串行执行自身状态变更
-        var selfAnswer = await _actorManager.CallProtoAsync<FriendActorId, FriendActorState, CenterFriendActionAsk, CenterFriendActionAnswer>(
-            new FriendActorId(friendActionAsk.RoleId),
+        var bilateralAnswer = await _actorManager.CallProtoAsync<FriendMgrActorId, FriendMgrActorState, CenterFriendActionAsk, CenterFriendActionAnswer>(
+            FriendMgrActorId.Instance,
             friendActionAsk);
-        if (selfAnswer is null)
+        return bilateralAnswer ?? new CenterFriendActionAnswer
         {
-            return new CenterFriendActionAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrServerBusy, Message = "好友服务繁忙" };
-        }
-        if (!selfAnswer.Ok)
-        {
-            return selfAnswer;
-        }
-
-        // 2. 双边操作（1=申请、2=同意、4=删友）在己方邮箱退出后再通知目标 FriendActor，彻底杜绝 A<->B 互调死锁
-        if (friendActionReq.ActionType is 1 or 2 or 4)
-        {
-            await _actorManager.CallProtoAsync<FriendActorId, FriendActorState, FriendSyncAsk, FriendSyncAnswer>(
-                new FriendActorId(targetRoleId),
-                new FriendSyncAsk
-                {
-                    ActionType = friendActionReq.ActionType,
-                    FromRoleId = friendActionAsk.RoleId
-                });
-        }
-
-        return selfAnswer;
+            Ok = false,
+            ErrorCode = (int)ErrorCode.ErrServerBusy,
+            Message = "好友服务繁忙"
+        };
     }
 
     /*
-     功能：（Center.FriendActor 邮箱内）受理好友列表查询消息，委托 FriendManager 读取自身好友集合。
+     功能：（Center.FriendActor 邮箱内）受理好友列表查询消息，委托 FriendManager 读取当前角色好友集合与推荐列表。
      */
     public Task<CenterFriendListAnswer> HandleFriendListAsync(FriendActor friendActor, CenterFriendListAsk friendListAsk)
     {
@@ -89,18 +73,34 @@ public sealed class FriendService : IService
     }
 
     /*
-     功能：（Center.FriendActor 邮箱内）受理好友操作消息，委托 FriendManager 先改内存再落库。
+     功能：（Center.FriendActor 邮箱内）受理单边好友操作消息（移出黑名单、送礼加好感），委托 FriendManager 高并发执行。
      */
-    public Task<CenterFriendActionAnswer> HandleFriendActionAsync(FriendActor friendActor, CenterFriendActionAsk friendActionAsk)
+    public Task<CenterFriendActionAnswer> HandleSingleFriendActionAsync(FriendActor friendActor, CenterFriendActionAsk friendActionAsk)
     {
-        return _friendManager.HandleFriendActionAsync(friendActor, friendActionAsk);
+        return _friendManager.HandleSingleFriendActionAsync(friendActor, friendActionAsk);
     }
 
     /*
-     功能：（Center.FriendActor 邮箱内）受理双边好友关系同步消息，委托 FriendManager 更新目标自身集合并落库。
+     功能：（Center.FriendActor 邮箱内）受理 FriendMgrActor 的快照查询消息，返回当前角色好友数量与相对目标的关系状态。
      */
-    public Task<FriendSyncAnswer> HandleFriendSyncAsync(FriendActor friendActor, FriendSyncAsk friendSyncAsk)
+    public Task<FriendSnapshotAnswer> HandleFriendSnapshotAsync(FriendActor friendActor, FriendSnapshotAsk snapshotAsk)
     {
-        return _friendManager.HandleFriendSyncAsync(friendActor, friendSyncAsk);
+        return _friendManager.HandleFriendSnapshotAsync(friendActor, snapshotAsk);
+    }
+
+    /*
+     功能：（Center.FriendActor 邮箱内）受理 FriendMgrActor 下发的双边关系提交消息，更新独占 DbFriend 并落库。
+     */
+    public Task<FriendApplyBilateralAnswer> HandleApplyBilateralAsync(FriendActor friendActor, FriendApplyBilateralAsk applyAsk)
+    {
+        return _friendManager.HandleApplyBilateralAsync(friendActor, applyAsk);
+    }
+
+    /*
+     功能：（Center.FriendMgrActor 邮箱内）串行校验双方好友上限与拉黑状态，并协调双方 FriendActor 原子落库。
+     */
+    public Task<CenterFriendActionAnswer> HandleBilateralFriendActionAsync(FriendMgrActor friendMgrActor, CenterFriendActionAsk friendActionAsk)
+    {
+        return _friendManager.HandleBilateralFriendActionAsync(friendMgrActor, friendActionAsk);
     }
 }

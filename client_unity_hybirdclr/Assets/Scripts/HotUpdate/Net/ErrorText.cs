@@ -78,6 +78,7 @@ namespace SimpleRustActor.HotUpdate.Net
                 case ErrorCode.TeamNoPermission: return "仅队长可执行该操作";
                 case ErrorCode.FriendTargetNotFound: return "目标玩家不存在";
                 case ErrorCode.FriendAlreadyExists: return "已是好友或已拉黑";
+                case ErrorCode.FriendLimitReached: return "好友数量已达上限";
                 case ErrorCode.ChatCooldown: return "发言过于频繁，请稍候";
                 case ErrorCode.ChatContentInvalid: return $"聊天内容为空或超过 {maxLen} 字上限";
                 case ErrorCode.AuctionItemNotFound: return "拍品不存在或已成交";
