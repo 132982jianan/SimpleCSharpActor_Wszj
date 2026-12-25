@@ -8,7 +8,6 @@ using Common.Time;
 using MongoDB.Driver;
 using Proto;
 using Rpc;
-using Serilog;
 
 namespace Center.Modules.WorldBoss.Manager;
 
@@ -108,7 +107,7 @@ public sealed class WorldBossManager
             LastKillerName = reportAsk.KillerName
         };
         state.BossStates[bossKey] = bossDoc;
-        state.DirtyBossKeys.Add(bossKey);
+        await GameDb.Global.DbWorldBoss.ReplaceAsync(bossDoc);
 
         // 3. 按跨服或本服范围向在线玩家广播击杀跑马灯捷报并返回确认应答
         _playerMgrService.BroadcastOnline(isCross ? 0 : reportAsk.SectorId, new SystemMarqueePush
@@ -119,64 +118,5 @@ public sealed class WorldBossManager
         });
 
         return new CenterWorldBossReportKilledAnswer { Ok = true };
-    }
-
-    /*
-    功能：（Center.WorldBossService 定时任务 -> Center.WorldBossActor）周期将脏世界 Boss 状态批量异步刷盘。
-    */
-    public async Task<WorldBossFlushAnswer> HandleWorldBossFlushAsync(WorldBossActor worldBossActor, WorldBossFlushAsk worldBossFlushAsk)
-    {
-        if (worldBossActor.HasState())
-        {
-            await FlushDirtyToDbAsync(worldBossActor.MustState());
-        }
-        return new WorldBossFlushAnswer { Ok = true };
-    }
-
-    /*
-    功能：（Center 优雅停服 -> Center.WorldBossActor）强制将全部脏世界 Boss 状态刷盘后关闭 Actor。
-    */
-    public async Task<WorldBossShutdownAnswer> HandleWorldBossShutdownAsync(WorldBossActor worldBossActor, WorldBossShutdownAsk worldBossShutdownAsk)
-    {
-        if (worldBossActor.HasState())
-        {
-            await FlushDirtyToDbAsync(worldBossActor.MustState());
-        }
-        worldBossActor.Close();
-        return new WorldBossShutdownAnswer { Ok = true };
-    }
-
-    /*
-    功能：（Center.WorldBossActor 邮箱内 -> MongoDB）将所有脏世界 Boss 状态文档合并为单次 BulkWrite 异步刷盘。
-    */
-    private static async Task FlushDirtyToDbAsync(WorldBossActorState worldBossState)
-    {
-        if (worldBossState.DirtyBossKeys.Count == 0)
-        {
-            return;
-        }
-
-        var writeModels = new List<WriteModel<DbWorldBoss>>(worldBossState.DirtyBossKeys.Count);
-        foreach (var dirtyBossKey in worldBossState.DirtyBossKeys)
-        {
-            if (worldBossState.BossStates.TryGetValue(dirtyBossKey, out var dbWorldBoss))
-            {
-                var filterDefinition = Builders<DbWorldBoss>.Filter.Eq(item => item.BossKey, dirtyBossKey);
-                writeModels.Add(new ReplaceOneModel<DbWorldBoss>(filterDefinition, dbWorldBoss) { IsUpsert = true });
-            }
-        }
-
-        try
-        {
-            if (writeModels.Count > 0)
-            {
-                await GameDb.Global.DbWorldBoss.Raw.BulkWriteAsync(writeModels, new BulkWriteOptions { IsOrdered = false });
-            }
-            worldBossState.DirtyBossKeys.Clear();
-        }
-        catch (Exception exception)
-        {
-            Log.Error(exception, "WorldBossActor 批量刷盘失败，保留脏标记等待重试 (dirtyCount={DirtyCount})", worldBossState.DirtyBossKeys.Count);
-        }
     }
 }

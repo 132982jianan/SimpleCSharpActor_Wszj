@@ -13,48 +13,8 @@ namespace Center.Modules.WorldBoss;
 */
 public sealed class WorldBossService : IService
 {
-    private const int FlushIntervalSeconds = 10;
-
     [Inject] private ActorManager _actorManager = null!;
     [Inject] private WorldBossManager _worldBossManager = null!;
-
-    private CancellationTokenSource? _flushTimerCancellationSource;
-
-    /*
-    功能：（CenterStart -> Center.WorldBossService -> Center.WorldBossActor）启动周期性世界 Boss 脏数据批量刷盘定时任务。
-    */
-    public Task OnAfterInitAsync()
-    {
-        _flushTimerCancellationSource = new CancellationTokenSource();
-        var cancellationToken = _flushTimerCancellationSource.Token;
-
-        _ = Task.Run(async () =>
-        {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(FlushIntervalSeconds), cancellationToken);
-                    _actorManager.BroadcastProto<WorldBossActorId, WorldBossActorState, WorldBossFlushAsk>(
-                        new WorldBossFlushAsk { Force = false });
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-            }
-        }, cancellationToken);
-        return Task.CompletedTask;
-    }
-
-    /*
-    功能：（CenterStart -> Center.WorldBossService -> Center.WorldBossActor）优雅停服时取消定时任务并强制刷盘排空 WorldBossActor。
-    */
-    public async Task OnShutdownAsync()
-    {
-        _flushTimerCancellationSource?.Cancel();
-        await _actorManager.FinalizeProtoAsync<WorldBossActorId, WorldBossActorState, WorldBossShutdownAsk>(new WorldBossShutdownAsk());
-    }
 
     /*
     功能：（CenterRpcImpl -> Center.WorldBossActor）向 WorldBossActor 发起世界 Boss 状态列表查询 CallProtoAsync 请求。
@@ -96,21 +56,5 @@ public sealed class WorldBossService : IService
     public Task<CenterWorldBossReportKilledAnswer> HandleWorldBossReportKilledAsync(WorldBossActor actor, CenterWorldBossReportKilledAsk reportAsk)
     {
         return _worldBossManager.HandleWorldBossReportKilledAsync(actor, reportAsk);
-    }
-
-    /*
-    功能：（Center.WorldBossActor 邮箱内）受理周期刷盘消息，委托 WorldBossManager 批量落库脏世界 Boss 状态。
-    */
-    public Task<WorldBossFlushAnswer> HandleWorldBossFlushAsync(WorldBossActor worldBossActor, WorldBossFlushAsk worldBossFlushAsk)
-    {
-        return _worldBossManager.HandleWorldBossFlushAsync(worldBossActor, worldBossFlushAsk);
-    }
-
-    /*
-    功能：（Center.WorldBossActor 邮箱内）受理优雅停服消息，委托 WorldBossManager 强制落库后关闭 Actor。
-    */
-    public Task<WorldBossShutdownAnswer> HandleWorldBossShutdownAsync(WorldBossActor worldBossActor, WorldBossShutdownAsk worldBossShutdownAsk)
-    {
-        return _worldBossManager.HandleWorldBossShutdownAsync(worldBossActor, worldBossShutdownAsk);
     }
 }

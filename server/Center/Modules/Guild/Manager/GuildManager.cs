@@ -10,7 +10,6 @@ using Common.Time;
 using MongoDB.Driver;
 using Proto;
 using Rpc;
-using Serilog;
 
 namespace Center.Modules.Guild.Manager;
 
@@ -49,74 +48,6 @@ public sealed class GuildManager
 
         // 3. 标记公会内存态已加载完成
         state.LoadedFromDb = true;
-    }
-
-    /*
-    功能：（Center.GuildService 定时任务 -> Center.GuildMgrActor）周期将脏公会文档与待删公会合并批量异步刷盘。
-    */
-    public async Task<GuildFlushAnswer> HandleGuildFlushAsync(GuildMgrActor guildMgrActor, GuildFlushAsk guildFlushAsk)
-    {
-        if (guildMgrActor.HasState())
-        {
-            await FlushDirtyToDbAsync(guildMgrActor.MustState());
-        }
-        return new GuildFlushAnswer { Ok = true };
-    }
-
-    /*
-    功能：（Center 优雅停服 -> Center.GuildMgrActor）强制将全部脏公会刷盘后关闭 Actor。
-    */
-    public async Task<GuildShutdownAnswer> HandleGuildShutdownAsync(GuildMgrActor guildMgrActor, GuildShutdownAsk guildShutdownAsk)
-    {
-        if (guildMgrActor.HasState())
-        {
-            await FlushDirtyToDbAsync(guildMgrActor.MustState());
-        }
-        guildMgrActor.Close();
-        return new GuildShutdownAnswer { Ok = true };
-    }
-
-    /*
-    功能：（Center.GuildMgrActor 邮箱内 -> MongoDB）将所有公会新增/修改/解散变更合并为单次 BulkWrite 异步刷盘。
-    */
-    private static async Task FlushDirtyToDbAsync(GuildMgrActorState guildState)
-    {
-        if (guildState.DirtyUpsertGuildIds.Count == 0 && guildState.DirtyDeleteGuildIds.Count == 0)
-        {
-            return;
-        }
-
-        var writeModels = new List<WriteModel<DbGuild>>(guildState.DirtyUpsertGuildIds.Count + 1);
-        foreach (var dirtyGuildId in guildState.DirtyUpsertGuildIds)
-        {
-            if (guildState.Guilds.TryGetValue(dirtyGuildId, out var dbGuild))
-            {
-                var filterDefinition = Builders<DbGuild>.Filter.Eq(item => item.GuildId, dirtyGuildId);
-                writeModels.Add(new ReplaceOneModel<DbGuild>(filterDefinition, dbGuild) { IsUpsert = true });
-            }
-        }
-
-        if (guildState.DirtyDeleteGuildIds.Count > 0)
-        {
-            var deleteGuildIds = guildState.DirtyDeleteGuildIds.ToList();
-            var deleteFilter = Builders<DbGuild>.Filter.In(item => item.GuildId, deleteGuildIds);
-            writeModels.Add(new DeleteManyModel<DbGuild>(deleteFilter));
-        }
-
-        try
-        {
-            if (writeModels.Count > 0)
-            {
-                await GameDb.Global.DbGuild.Raw.BulkWriteAsync(writeModels, new BulkWriteOptions { IsOrdered = false });
-            }
-            guildState.DirtyUpsertGuildIds.Clear();
-            guildState.DirtyDeleteGuildIds.Clear();
-        }
-        catch (Exception exception)
-        {
-            Log.Error(exception, "GuildMgrActor 批量刷盘失败，保留脏标记等待重试 (upserts={Upserts}, deletes={Deletes})",
-                guildState.DirtyUpsertGuildIds.Count, guildState.DirtyDeleteGuildIds.Count);
-        }
     }
 
     /*
@@ -210,11 +141,10 @@ public sealed class GuildManager
             JoinedAt = nowMillis
         });
 
-        // 4. 刷新 Actor 内存索引、登记异步脏刷盘、更新在线路由绑定与排行榜并返回详情
+        // 4. 先更新 Actor 内存索引再落库，同步在线路由绑定与排行榜并返回详情
         state.Guilds[guildId] = dbGuild;
-        state.DirtyUpsertGuildIds.Add(guildId);
-        state.DirtyDeleteGuildIds.Remove(guildId);
         state.RoleGuildMap[createAsk.RoleId] = guildId;
+        await GameDb.Global.DbGuild.InsertAsync(dbGuild);
         _playerMgrService.UpdateGuildBinding(createAsk.RoleId, guildId);
         await UpdateGuildRankAsync(dbGuild);
 
@@ -267,9 +197,8 @@ public sealed class GuildManager
         state.RoleGuildMap[joinAsk.RoleId] = dbGuild.GuildId;
         _playerMgrService.UpdateGuildBinding(joinAsk.RoleId, dbGuild.GuildId);
 
-        // 4. 登记异步脏刷盘、更新公会战力榜、广播成员变更并返回应答
-        state.DirtyUpsertGuildIds.Add(dbGuild.GuildId);
-        state.DirtyDeleteGuildIds.Remove(dbGuild.GuildId);
+        // 4. 持久化落库、更新公会战力榜、广播成员变更并返回应答
+        await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
         await UpdateGuildRankAsync(dbGuild);
         BroadcastGuildUpdate(dbGuild);
 
@@ -304,14 +233,13 @@ public sealed class GuildManager
         {
             var memberIds = dbGuild.Members.Select(member => member.RoleId).ToList();
             state.Guilds.Remove(guildId);
-            state.DirtyUpsertGuildIds.Remove(guildId);
-            state.DirtyDeleteGuildIds.Add(guildId);
             foreach (var memberId in memberIds)
             {
                 state.RoleGuildMap.Remove(memberId);
                 _playerMgrService.UpdateGuildBinding(memberId, 0L);
                 _playerMgrService.PushToRole(memberId, new GuildUpdatePush());
             }
+            await GameDb.Global.DbGuild.Raw.DeleteOneAsync(guild => guild.GuildId == guildId);
             return new CenterGuildLeaveAnswer { Ok = true, ErrorCode = (int)ErrorCode.ErrOk, Resp = new GuildLeaveResp { Code = ErrorCode.ErrOk } };
         }
 
@@ -328,9 +256,8 @@ public sealed class GuildManager
             dbGuild.LeaderName = nextLeader.Name;
         }
 
-        // 4. 登记异步脏刷盘、更新公会榜、广播最新公会详情并返回
-        state.DirtyUpsertGuildIds.Add(dbGuild.GuildId);
-        state.DirtyDeleteGuildIds.Remove(dbGuild.GuildId);
+        // 4. 持久化落库、更新公会榜、广播最新公会详情并返回
+        await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
         await UpdateGuildRankAsync(dbGuild);
         BroadcastGuildUpdate(dbGuild);
         return new CenterGuildLeaveAnswer { Ok = true, ErrorCode = (int)ErrorCode.ErrOk, Resp = new GuildLeaveResp { Code = ErrorCode.ErrOk } };
@@ -400,9 +327,8 @@ public sealed class GuildManager
                 return new CenterGuildManageAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrInvalidParam, Message = "不支持的公会管理操作" };
         }
 
-        // 3. 登记异步脏刷盘、全员广播并返回最新详情
-        state.DirtyUpsertGuildIds.Add(dbGuild.GuildId);
-        state.DirtyDeleteGuildIds.Remove(dbGuild.GuildId);
+        // 3. 持久化公会变更、全员广播并返回最新详情
+        await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
         BroadcastGuildUpdate(dbGuild);
         return new CenterGuildManageAnswer
         {
@@ -445,9 +371,8 @@ public sealed class GuildManager
             member.TotalDonate += contribGain;
         }
 
-        // 3. 登记异步脏刷盘、更新公会榜、广播变更并返回捐献收益
-        state.DirtyUpsertGuildIds.Add(dbGuild.GuildId);
-        state.DirtyDeleteGuildIds.Remove(dbGuild.GuildId);
+        // 3. 持久化落库、更新公会榜、广播变更并返回捐献收益
+        await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
         await UpdateGuildRankAsync(dbGuild);
         BroadcastGuildUpdate(dbGuild);
 
@@ -495,12 +420,11 @@ public sealed class GuildManager
             return new CenterGuildTechUpgradeAnswer { Ok = false, ErrorCode = (int)ErrorCode.CurrencyNotEnough, Message = "公会资金不足" };
         }
 
-        // 3. 扣除公会资金、提升科技等级、登记异步脏刷盘并广播最新公会详情
+        // 3. 扣除公会资金、提升科技等级、落库并广播最新公会详情
         dbGuild.Fund -= costFund;
         var nextLevel = currentLevel + 1;
         dbGuild.Techs[techKey] = nextLevel;
-        state.DirtyUpsertGuildIds.Add(dbGuild.GuildId);
-        state.DirtyDeleteGuildIds.Remove(dbGuild.GuildId);
+        await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
         BroadcastGuildUpdate(dbGuild);
 
         return new CenterGuildTechUpgradeAnswer

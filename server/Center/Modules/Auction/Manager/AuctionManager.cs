@@ -10,7 +10,6 @@ using Common.Time;
 using MongoDB.Driver;
 using Proto;
 using Rpc;
-using Serilog;
 
 namespace Center.Modules.Auction.Manager;
 
@@ -122,9 +121,9 @@ public sealed class AuctionManager
             ExpireAt = nowMillis + durationHours * 3_600_000L
         };
 
-        // 4. 写入 Actor 内存缓存、登记异步脏刷盘并返回上架结果
+        // 4. 先写入 Actor 内存缓存再落库，返回上架结果
         state.ActiveItems[auctionId] = auctionItem;
-        state.DirtyAuctionItems[auctionId] = auctionItem;
+        await GameDb.Global.DbAuctionItem.InsertAsync(auctionItem);
 
         return new CenterAuctionSellAnswer
         {
@@ -189,7 +188,7 @@ public sealed class AuctionManager
             auctionItem.BidderName = bidAsk.RoleName;
             auctionItem.CurrentBid = auctionItem.BuyoutPrice;
             state.ActiveItems.Remove(auctionItem.AuctionId);
-            state.DirtyAuctionItems[auctionItem.AuctionId] = auctionItem;
+            await GameDb.Global.DbAuctionItem.ReplaceAsync(auctionItem);
 
             await SendSettlementMailAsync(
                 bidAsk.RoleId,
@@ -243,7 +242,7 @@ public sealed class AuctionManager
         auctionItem.BidderRoleId = bidAsk.RoleId;
         auctionItem.BidderName = bidAsk.RoleName;
         auctionItem.CurrentBid = request.BidPrice;
-        state.DirtyAuctionItems[auctionItem.AuctionId] = auctionItem;
+        await GameDb.Global.DbAuctionItem.ReplaceAsync(auctionItem);
 
         return new CenterAuctionBidOrBuyAnswer
         {
@@ -284,10 +283,10 @@ public sealed class AuctionManager
             return new CenterAuctionCancelAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrInvalidParam, Message = "已有玩家出价的拍品不可下架" };
         }
 
-        // 3. 标记拍品已下架、移出在售缓存并登记异步脏刷盘
+        // 3. 标记拍品已下架、先移出在售缓存再落库
         auctionItem.Status = DbAuctionItem.StatusCancelled;
         state.ActiveItems.Remove(auctionItem.AuctionId);
-        state.DirtyAuctionItems[auctionItem.AuctionId] = auctionItem;
+        await GameDb.Global.DbAuctionItem.ReplaceAsync(auctionItem);
 
         // 4. 发送下架退回邮件并返回成功应答
         await SendSettlementMailAsync(
@@ -316,59 +315,5 @@ public sealed class AuctionManager
             new() { ItemId = attachmentItemId, Count = count }
         };
         return _mailService.SendMailAsync(receiverRoleId, sectorId, title, content, "拍卖行清算中心", attachments);
-    }
-
-    /*
-    功能：（Center.AuctionService 定时任务 -> Center.AuctionActor）周期将脏拍品文档批量异步刷盘。
-    */
-    public async Task<AuctionFlushAnswer> HandleAuctionFlushAsync(AuctionActor auctionActor, AuctionFlushAsk auctionFlushAsk)
-    {
-        if (auctionActor.HasState())
-        {
-            await FlushDirtyToDbAsync(auctionActor.Id.SectorId, auctionActor.MustState());
-        }
-        return new AuctionFlushAnswer { Ok = true };
-    }
-
-    /*
-    功能：（Center 优雅停服 -> Center.AuctionActor）强制将全部脏拍品刷盘后关闭 Actor。
-    */
-    public async Task<AuctionShutdownAnswer> HandleAuctionShutdownAsync(AuctionActor auctionActor, AuctionShutdownAsk auctionShutdownAsk)
-    {
-        if (auctionActor.HasState())
-        {
-            await FlushDirtyToDbAsync(auctionActor.Id.SectorId, auctionActor.MustState());
-        }
-        auctionActor.Close();
-        return new AuctionShutdownAnswer { Ok = true };
-    }
-
-    /*
-    功能：（Center.AuctionActor 邮箱内 -> MongoDB）将当前区服所有脏拍品变更合并为单次 BulkWrite 异步刷盘。
-    */
-    private static async Task FlushDirtyToDbAsync(int sectorId, AuctionActorState auctionState)
-    {
-        if (auctionState.DirtyAuctionItems.Count == 0)
-        {
-            return;
-        }
-
-        var writeModels = new List<WriteModel<DbAuctionItem>>(auctionState.DirtyAuctionItems.Count);
-        foreach (var dirtyPair in auctionState.DirtyAuctionItems)
-        {
-            var filterDefinition = Builders<DbAuctionItem>.Filter.Eq(item => item.AuctionId, dirtyPair.Key);
-            writeModels.Add(new ReplaceOneModel<DbAuctionItem>(filterDefinition, dirtyPair.Value) { IsUpsert = true });
-        }
-
-        try
-        {
-            await GameDb.Global.DbAuctionItem.Raw.BulkWriteAsync(writeModels, new BulkWriteOptions { IsOrdered = false });
-            auctionState.DirtyAuctionItems.Clear();
-        }
-        catch (Exception exception)
-        {
-            Log.Error(exception, "AuctionActor({SectorId}) 批量刷盘失败，保留脏标记等待重试 (dirtyCount={DirtyCount})",
-                sectorId, auctionState.DirtyAuctionItems.Count);
-        }
     }
 }

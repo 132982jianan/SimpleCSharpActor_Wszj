@@ -11,55 +11,14 @@ using Rpc;
 namespace Center.Modules.Mail;
 
 /*
- 功能：Center 邮件领域对外唯一服务入口，负责向按 RoleId 分片的 MailActor 投递查/领/删/发消息、驱动周期性异步刷盘与优雅停服排空。
+ 功能：Center 邮件领域对外唯一服务入口，负责向按 RoleId 分片的 MailActor 投递查/领/删/发消息及承接邮箱回调。
  */
 public sealed class MailService : IService
 {
-    private const int FlushIntervalSeconds = 10;
     private const long DefaultExpireDurationMillis = 30L * 86_400_000L;
 
     [Inject] private ActorManager _actorManager = null!;
     [Inject] private MailManager _mailManager = null!;
-
-    private CancellationTokenSource? _flushTimerCancellationSource;
-
-    /*
-     功能：（CenterStart -> Center.MailService -> Center.MailActor）启动周期性脏邮件批量刷盘与空闲邮箱回收定时任务。
-     */
-    public Task OnAfterInitAsync()
-    {
-        // 1. 初始化周期刷盘后台任务取消令牌源
-        _flushTimerCancellationSource = new CancellationTokenSource();
-        var cancellationToken = _flushTimerCancellationSource.Token;
-
-        // 2. 每 10 秒向所有活跃 MailActor 广播异步刷盘与空闲回收消息
-        _ = Task.Run(async () =>
-        {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(FlushIntervalSeconds), cancellationToken);
-                    _actorManager.BroadcastProto<MailActorId, MailActorState, MailFlushAsk>(
-                        new MailFlushAsk { Force = false });
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-            }
-        }, cancellationToken);
-        return Task.CompletedTask;
-    }
-
-    /*
-     功能：（CenterStart -> Center.MailService -> Center.MailActor）优雅停服时取消周期定时任务并强制排空所有活跃 MailActor 的脏数据。
-     */
-    public async Task OnShutdownAsync()
-    {
-        _flushTimerCancellationSource?.Cancel();
-        await _actorManager.FinalizeProtoAsync<MailActorId, MailActorState, MailShutdownAsk>(new MailShutdownAsk());
-    }
 
     /*
      功能：（CenterRpcImpl -> Center.MailActor）向目标角色 MailActor 发起查询邮件列表 CallProtoAsync 请求。
@@ -110,7 +69,7 @@ public sealed class MailService : IService
     }
 
     /*
-     功能：（Center 各业务领域 -> Center.MailActor）向指定收件人 MailActor 发送带附件邮件（写入内存并实时推送在线红点）。
+     功能：（Center 各业务领域 -> Center.MailActor）向指定收件人 MailActor 发送带附件邮件（先入内存再落库并实时推送在线红点）。
      */
     public async Task<long> SendMailAsync(
         long receiverRoleId,
@@ -156,11 +115,9 @@ public sealed class MailService : IService
      */
     public async Task<(bool Ok, string Message)> HandleOpsMailAsync(DaemonOpsMailAsk opsMailAsk)
     {
-        // 1. 解析附件配置并筛选目标收件人角色 ID 列表
         var attachments = _mailManager.ParseAttachments(opsMailAsk.AttachmentsSpec);
         var receiverRoleIds = await _mailManager.ResolveOpsMailReceiverRoleIdsAsync(opsMailAsk);
 
-        // 2. 逐一路由至各收件人专属 MailActor 内存入箱并实时推送
         foreach (var receiverRoleId in receiverRoleIds)
         {
             await SendMailAsync(
@@ -192,7 +149,7 @@ public sealed class MailService : IService
     }
 
     /*
-     功能：（Center.MailActor 邮箱内）受理邮件删除消息，委托 MailManager 从内存移除并登记异步删库。
+     功能：（Center.MailActor 邮箱内）受理邮件删除消息，委托 MailManager 先删内存再删库。
      */
     public Task<CenterMailDeleteAnswer> HandleMailDeleteAsync(MailActor mailActor, CenterMailDeleteAsk mailDeleteAsk)
     {
@@ -200,26 +157,10 @@ public sealed class MailService : IService
     }
 
     /*
-     功能：（Center.MailActor 邮箱内）受理系统/拍卖/运维发件消息，委托 MailManager 免查库入箱并推送红点。
+     功能：（Center.MailActor 邮箱内）受理系统/拍卖/运维发件消息，委托 MailManager 先写内存再落库并推送红点。
      */
     public Task<MailSendAnswer> HandleMailSendAsync(MailActor mailActor, MailSendAsk mailSendAsk)
     {
         return _mailManager.HandleMailSendAsync(mailActor, mailSendAsk);
-    }
-
-    /*
-     功能：（Center.MailActor 邮箱内）受理周期性刷盘消息，委托 MailManager 批量落库脏数据并回收空闲邮箱。
-     */
-    public Task<MailFlushAnswer> HandleMailFlushAsync(MailActor mailActor, MailFlushAsk mailFlushAsk)
-    {
-        return _mailManager.HandleMailFlushAsync(mailActor, mailFlushAsk);
-    }
-
-    /*
-     功能：（Center.MailActor 邮箱内）受理优雅停服消息，委托 MailManager 强制落库后关闭 Actor。
-     */
-    public Task<MailShutdownAnswer> HandleMailShutdownAsync(MailActor mailActor, MailShutdownAsk mailShutdownAsk)
-    {
-        return _mailManager.HandleMailShutdownAsync(mailActor, mailShutdownAsk);
     }
 }

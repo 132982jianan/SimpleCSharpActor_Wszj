@@ -9,57 +9,50 @@ using Common.Time;
 using MongoDB.Driver;
 using Proto;
 using Rpc;
-using Serilog;
 
 namespace Center.Modules.Mail.Manager;
 
 /*
  功能：Center 邮件领域核心管理器，运行于 MailActor 邮箱上下文。
- 读/领/删/发全链路均操作 MailActor 独占内存缓存，仅在首次读箱时按 RoleId 懒加载一次 MongoDB，
- 所有写入与删除变更通过周期性 BulkWrite 与优雅停服统一异步刷盘，避免热路径直接阻塞查写数据库。
+ 按 RoleId 首次读箱懒加载一次 MongoDB 至内存缓存，后续查询全走内存；发件、领奖与删除先改内存再落库。
  */
 public sealed class MailManager
 {
     private const int MailListPageLimit = 50;
     private const long DefaultExpireDurationMillis = 30L * 86_400_000L;
-    private const long IdleEvictMillis = 10L * 60_000L;
 
     [Inject] private IdService _idService = null!;
     [Inject] private CenterPlayerMgrService _playerMgrService = null!;
     [Inject] private MailProtoManager _mailProtoManager = null!;
 
     /*
-     功能：（Center.MailActor 邮箱内）首次读箱时从 MongoDB 按 RoleId 懒加载未过期邮件至内存态，后续读写零查库。
+     功能：（Center.MailActor 邮箱内）首次读箱时从 MongoDB 按 RoleId 懒加载未过期邮件至内存态，后续查询零查库。
      */
     private static async Task EnsureLoadedAsync(long receiverRoleId, MailActorState mailState, long nowMillis)
     {
-        // 1. 已加载过则直接复用内存缓存
         if (mailState.LoadedFromDb)
         {
             return;
         }
 
-        // 2. 按接收者与未过期条件拉取历史邮件，合并时保留内存中尚未刷盘的新增与删除状态
         var persistedMails = await GameDb.Global.DbMail.Raw
             .Find(dbMail => dbMail.ReceiverRoleId == receiverRoleId && dbMail.ExpireAt > nowMillis)
             .ToListAsync();
         foreach (var persistedMail in persistedMails)
         {
-            if (!mailState.Mails.ContainsKey(persistedMail.MailId)
-                && !mailState.DirtyDeleteIds.Contains(persistedMail.MailId))
+            if (!mailState.Mails.ContainsKey(persistedMail.MailId))
             {
                 mailState.Mails[persistedMail.MailId] = persistedMail;
             }
         }
 
-        // 3. 标记该角色邮箱已完成初始化加载
         mailState.LoadedFromDb = true;
     }
 
     /*
-     功能：（Center.MailActor 邮箱内）清理内存态中已过期的邮件并登记至待批量删除集合。
+     功能：（Center.MailActor 邮箱内）清理内存态中已过期的邮件并同步删除数据库对应记录。
      */
-    private static void PruneExpiredMails(MailActorState mailState, long nowMillis)
+    private static async Task PruneExpiredMailsAsync(MailActorState mailState, long nowMillis)
     {
         List<long>? expiredMailIds = null;
         foreach (var mailPair in mailState.Mails)
@@ -76,58 +69,13 @@ public sealed class MailManager
             return;
         }
 
+        // 先移除内存，再批量删除数据库过期邮件
         foreach (var expiredMailId in expiredMailIds)
         {
             mailState.Mails.Remove(expiredMailId);
-            mailState.DirtyUpsertIds.Remove(expiredMailId);
-            mailState.DirtyDeleteIds.Add(expiredMailId);
         }
-    }
-
-    /*
-     功能：（Center.MailActor 邮箱内 -> MongoDB）将当前角色邮箱积累的新增、更新与删除变更合并为单次 BulkWrite 异步落库。
-     */
-    private static async Task FlushDirtyToDbAsync(long receiverRoleId, MailActorState mailState)
-    {
-        // 1. 无脏数据直接跳过数据库交互
-        if (!mailState.HasPendingChanges)
-        {
-            return;
-        }
-
-        // 2. 组装待覆盖写入与待批量删除的写模型集合
-        var writeModels = new List<WriteModel<DbMail>>(mailState.DirtyUpsertIds.Count + 1);
-        foreach (var dirtyMailId in mailState.DirtyUpsertIds)
-        {
-            if (mailState.Mails.TryGetValue(dirtyMailId, out var dbMail))
-            {
-                var filterDefinition = Builders<DbMail>.Filter.Eq(item => item.MailId, dirtyMailId);
-                writeModels.Add(new ReplaceOneModel<DbMail>(filterDefinition, dbMail) { IsUpsert = true });
-            }
-        }
-
-        if (mailState.DirtyDeleteIds.Count > 0)
-        {
-            var deleteMailIds = mailState.DirtyDeleteIds.ToList();
-            var deleteFilter = Builders<DbMail>.Filter.In(item => item.MailId, deleteMailIds);
-            writeModels.Add(new DeleteManyModel<DbMail>(deleteFilter));
-        }
-
-        // 3. 执行单次无序批量写库，成功后清空脏标记；若失败保留脏标记待下次周期重试
-        try
-        {
-            if (writeModels.Count > 0)
-            {
-                await GameDb.Global.DbMail.Raw.BulkWriteAsync(writeModels, new BulkWriteOptions { IsOrdered = false });
-            }
-            mailState.DirtyUpsertIds.Clear();
-            mailState.DirtyDeleteIds.Clear();
-        }
-        catch (Exception exception)
-        {
-            Log.Error(exception, "MailActor({RoleId}) 批量刷盘失败，保留脏标记等待重试 (upserts={Upserts}, deletes={Deletes})",
-                receiverRoleId, mailState.DirtyUpsertIds.Count, mailState.DirtyDeleteIds.Count);
-        }
+        await GameDb.Global.DbMail.Raw.DeleteManyAsync(
+            Builders<DbMail>.Filter.In(dbMail => dbMail.MailId, expiredMailIds));
     }
 
     /*
@@ -138,9 +86,8 @@ public sealed class MailManager
         // 1. 获取并懒加载当前角色 MailActor 内存态，清理已过期条目
         var mailState = mailActor.StateOrInsert(() => new MailActorState());
         var nowMillis = GameClock.Global.NowMillis;
-        mailState.LastActiveMillis = nowMillis;
         await EnsureLoadedAsync(mailActor.Id.RoleId, mailState, nowMillis);
-        PruneExpiredMails(mailState, nowMillis);
+        await PruneExpiredMailsAsync(mailState, nowMillis);
 
         // 2. 按发送时间倒序取最近 50 封有效邮件并组装协议
         var response = new MailListResp { Code = ErrorCode.ErrOk };
@@ -162,16 +109,15 @@ public sealed class MailManager
     }
 
     /*
-     功能：（Center.MailActor 邮箱内）串行标记单封或全部未领邮件为已读已领，登记脏刷盘并返回附件明细供 Game 侧发奖。
+     功能：（Center.MailActor 邮箱内）串行在内存中标记单封或全部未领邮件为已读已领并同步更新数据库，返回附件明细供 Game 侧发奖。
      */
     public async Task<CenterMailClaimAnswer> HandleMailClaimAsync(MailActor mailActor, CenterMailClaimAsk mailClaimAsk)
     {
         // 1. 获取并懒加载当前角色 MailActor 内存态，清理已过期条目
         var mailState = mailActor.StateOrInsert(() => new MailActorState());
         var nowMillis = GameClock.Global.NowMillis;
-        mailState.LastActiveMillis = nowMillis;
         await EnsureLoadedAsync(mailActor.Id.RoleId, mailState, nowMillis);
-        PruneExpiredMails(mailState, nowMillis);
+        await PruneExpiredMailsAsync(mailState, nowMillis);
 
         // 2. 在单角色串行内存中筛选待领取邮件集合
         var mailClaimReq = mailClaimAsk.Req ?? new MailClaimReq();
@@ -207,21 +153,26 @@ public sealed class MailManager
             };
         }
 
-        // 3. 在内存中原子置为已读已领并记入脏集合，组装本次领取的附件汇总明细
+        // 3. 先更新内存为已读已领并收集附件明细，再批量更新数据库状态
         var response = new MailClaimResp { Code = ErrorCode.ErrOk };
+        var claimedMailIds = new List<long>(unclaimedMails.Count);
         foreach (var dbMail in unclaimedMails)
         {
             dbMail.Claimed = true;
             dbMail.Read = true;
-            mailState.DirtyUpsertIds.Add(dbMail.MailId);
-            mailState.DirtyDeleteIds.Remove(dbMail.MailId);
-
+            claimedMailIds.Add(dbMail.MailId);
             response.ClaimedIds.Add(dbMail.MailId);
             foreach (var attachmentDoc in dbMail.Attachments)
             {
                 response.Rewards.Add(_mailProtoManager.BuildAttachmentProto(attachmentDoc));
             }
         }
+
+        var claimFilter = Builders<DbMail>.Filter.In(dbMail => dbMail.MailId, claimedMailIds);
+        var claimUpdate = Builders<DbMail>.Update
+            .Set(dbMail => dbMail.Claimed, true)
+            .Set(dbMail => dbMail.Read, true);
+        await GameDb.Global.DbMail.Raw.UpdateManyAsync(claimFilter, claimUpdate);
 
         return new CenterMailClaimAnswer
         {
@@ -232,16 +183,15 @@ public sealed class MailManager
     }
 
     /*
-     功能：（Center.MailActor 邮箱内）从内存态删除指定邮件或一键删除全部已领邮件，并登记异步批量删库。
+     功能：（Center.MailActor 邮箱内）先从内存删除指定邮件或全部已领邮件，再批量删除数据库记录。
      */
     public async Task<CenterMailDeleteAnswer> HandleMailDeleteAsync(MailActor mailActor, CenterMailDeleteAsk mailDeleteAsk)
     {
         // 1. 获取并懒加载当前角色 MailActor 内存态，清理已过期条目
         var mailState = mailActor.StateOrInsert(() => new MailActorState());
         var nowMillis = GameClock.Global.NowMillis;
-        mailState.LastActiveMillis = nowMillis;
         await EnsureLoadedAsync(mailActor.Id.RoleId, mailState, nowMillis);
-        PruneExpiredMails(mailState, nowMillis);
+        await PruneExpiredMailsAsync(mailState, nowMillis);
 
         // 2. 筛选待删除的邮件 ID 列表
         var mailDeleteReq = mailDeleteAsk.Req ?? new MailDeleteReq();
@@ -264,12 +214,15 @@ public sealed class MailManager
             }
         }
 
-        // 3. 从内存缓存移除并登记待异步删库集合
-        foreach (var deletedMailId in deletedMailIds)
+        // 3. 先移除内存缓存，再批量删除数据库记录
+        if (deletedMailIds.Count > 0)
         {
-            mailState.Mails.Remove(deletedMailId);
-            mailState.DirtyUpsertIds.Remove(deletedMailId);
-            mailState.DirtyDeleteIds.Add(deletedMailId);
+            foreach (var deletedMailId in deletedMailIds)
+            {
+                mailState.Mails.Remove(deletedMailId);
+            }
+            await GameDb.Global.DbMail.Raw.DeleteManyAsync(
+                Builders<DbMail>.Filter.In(dbMail => dbMail.MailId, deletedMailIds));
         }
 
         var response = new MailDeleteResp { Code = ErrorCode.ErrOk };
@@ -283,14 +236,13 @@ public sealed class MailManager
     }
 
     /*
-     功能：（Center.MailActor 邮箱内）免查库直接写入新邮件至内存态、登记脏刷盘并向在线角色推送 MailNewPush。
+     功能：（Center.MailActor 邮箱内）先写入新邮件至内存态再落库，并向在线角色推送 MailNewPush。
      */
     public async Task<MailSendAnswer> HandleMailSendAsync(MailActor mailActor, MailSendAsk mailSendAsk)
     {
         // 1. 获取当前角色 MailActor 内存态（发件无需提前触发历史邮件查库）
         var mailState = mailActor.StateOrInsert(() => new MailActorState());
         var nowMillis = GameClock.Global.NowMillis;
-        mailState.LastActiveMillis = nowMillis;
 
         // 2. 从内存分段发号器分配全局唯一邮件 ID 并组装邮件文档
         var mailId = await _idService.NextMailIdAsync();
@@ -316,10 +268,9 @@ public sealed class MailManager
             });
         }
 
-        // 3. 写入内存缓存、标记脏数据并向在线收件人实时推送新邮件红点
+        // 3. 先写入内存缓存再落库，随后向在线收件人实时推送新邮件红点
         mailState.Mails[mailId] = dbMail;
-        mailState.DirtyUpsertIds.Add(mailId);
-        mailState.DirtyDeleteIds.Remove(mailId);
+        await GameDb.Global.DbMail.InsertAsync(dbMail);
 
         _playerMgrService.PushToRole(mailActor.Id.RoleId, new MailNewPush
         {
@@ -331,48 +282,6 @@ public sealed class MailManager
             Ok = true,
             MailId = mailId
         };
-    }
-
-    /*
-     功能：（Center.MailService 周期任务 -> Center.MailActor）批量将脏邮件变更刷盘，并回收长期空闲的离线角色邮箱 Actor。
-     */
-    public async Task<MailFlushAnswer> HandleMailFlushAsync(MailActor mailActor, MailFlushAsk mailFlushAsk)
-    {
-        // 1. 未初始化状态直接返回
-        if (!mailActor.HasState())
-        {
-            return new MailFlushAnswer { Ok = true };
-        }
-
-        // 2. 清理过期条目并将脏变更批量刷盘至 MongoDB
-        var mailState = mailActor.MustState();
-        var nowMillis = GameClock.Global.NowMillis;
-        PruneExpiredMails(mailState, nowMillis);
-        await FlushDirtyToDbAsync(mailActor.Id.RoleId, mailState);
-
-        // 3. 若已无脏数据、玩家离线且超过空闲回收阈值，则关闭 Actor 释放内存
-        if (!mailFlushAsk.Force
-            && !mailState.HasPendingChanges
-            && nowMillis - mailState.LastActiveMillis >= IdleEvictMillis
-            && _playerMgrService.TryGetOnlineSnapshot(mailActor.Id.RoleId) is null)
-        {
-            mailActor.Close();
-        }
-
-        return new MailFlushAnswer { Ok = true };
-    }
-
-    /*
-     功能：（Center 优雅停服 -> Center.MailActor）强制将全部残余脏邮件变更刷盘后关闭 Actor。
-     */
-    public async Task<MailShutdownAnswer> HandleMailShutdownAsync(MailActor mailActor, MailShutdownAsk mailShutdownAsk)
-    {
-        if (mailActor.HasState())
-        {
-            await FlushDirtyToDbAsync(mailActor.Id.RoleId, mailActor.MustState());
-        }
-        mailActor.Close();
-        return new MailShutdownAnswer { Ok = true };
     }
 
     /*
@@ -398,14 +307,12 @@ public sealed class MailManager
      */
     public List<MailAttachmentDoc> ParseAttachments(string attachmentsSpec)
     {
-        // 1. 空字符串直接返回空附件列表
         var attachments = new List<MailAttachmentDoc>();
         if (string.IsNullOrWhiteSpace(attachmentsSpec))
         {
             return attachments;
         }
 
-        // 2. 按逗号与冒号切分并校验道具 ID 与正数量后收集
         foreach (var token in attachmentsSpec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var tokenParts = token.Split(':');

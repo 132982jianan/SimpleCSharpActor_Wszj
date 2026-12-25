@@ -7,7 +7,7 @@ using Rpc;
 
 namespace Center.Modules.ActorHandler;
 
-/// <summary>MailActor 邮箱消息绑定器（按 RoleId 分片隔离，全内存缓存 + 异步批量落库）</summary>
+/// <summary>MailActor 邮箱消息绑定器（按 RoleId 分片隔离，查询走内存，变更先改内存再落库）</summary>
 public sealed class MailActorHandler : IActorHandler
 {
     [Inject] private MailService _mailService = null!;
@@ -29,13 +29,7 @@ public sealed class MailActorHandler : IActorHandler
 
         /*******************非玩家请求*******************/
 
-        //功能：（Center 各业务领域/运维后台 -> Center.MailActor）写入新邮件至内存态并向在线收件人推送新邮件通知。
+        //功能：（Center 各业务领域/运维后台 -> Center.MailActor）写入新邮件至内存态并落库，同时向在线收件人推送新邮件通知。
         actorGroup.ProtoRequestSpawn<MailSendAsk, MailSendAnswer>((mailActor, mailSendAsk, _) => _mailService.HandleMailSendAsync(mailActor, mailSendAsk));
-
-        //功能：（Center.MailService 定时任务 -> Center.MailActor）将脏邮件变更批量刷盘并回收长期空闲离线邮箱。
-        actorGroup.ProtoRequest<MailFlushAsk, MailFlushAnswer>(_mailService.HandleMailFlushAsync);
-
-        //功能：（Center.MailService 优雅停服 -> Center.MailActor）强制刷盘全部脏邮件并关闭 Actor。
-        actorGroup.ProtoRequest<MailShutdownAsk, MailShutdownAnswer>(_mailService.HandleMailShutdownAsync);
     }
 }

@@ -4,16 +4,14 @@ using Common.Db;
 using Common.Db.Model;
 using Common.Di;
 using Common.Mongo;
-using MongoDB.Driver;
 using Proto;
 using Rpc;
-using Serilog;
 
 namespace Center.Modules.Friend.Manager;
 
 /*
  功能：Center 好友与黑名单核心管理器，运行于 FriendActor 邮箱上下文。
- 按角色首次访问懒加载 DbFriend 至内存，双边加友/删友在单邮箱内原子完成，变更通过周期 BulkWrite 与优雅停服异步刷盘。
+ 按角色首次访问懒加载 DbFriend 至内存缓存，后续查询零查库；关系变更先改内存再落库。
  */
 public sealed class FriendManager
 {
@@ -21,7 +19,7 @@ public sealed class FriendManager
     [Inject] private FriendProtoManager _friendProtoManager = null!;
 
     /*
-     功能：（Center.FriendActor 邮箱内）优先读取内存缓存，未命中时从 MongoDB 懒加载或初始化空好友文档。
+     功能：（Center.FriendActor 邮箱内）优先读取内存缓存，未命中时从 MongoDB 懒加载或初始化空好友文档并落库。
      */
     private static async Task<DbFriend> GetOrLoadFriendDocAsync(FriendActorState friendState, long roleId)
     {
@@ -39,7 +37,7 @@ public sealed class FriendManager
 
         var createdDoc = new DbFriend { RoleId = roleId };
         friendState.FriendDocs[roleId] = createdDoc;
-        friendState.DirtyRoleIds.Add(roleId);
+        await GameDb.Global.DbFriend.InsertAsync(createdDoc);
         return createdDoc;
     }
 
@@ -70,40 +68,6 @@ public sealed class FriendManager
         var roleRelation = _friendProtoManager.BuildRelationFromRole(targetRole);
         friendState.RoleProfiles[targetRoleId] = roleRelation;
         return roleRelation;
-    }
-
-    /*
-     功能：（Center.FriendActor 邮箱内 -> MongoDB）将所有脏角色的好友文档合并为单次 BulkWrite 异步刷盘。
-     */
-    private static async Task FlushDirtyToDbAsync(FriendActorState friendState)
-    {
-        if (friendState.DirtyRoleIds.Count == 0)
-        {
-            return;
-        }
-
-        var writeModels = new List<WriteModel<DbFriend>>(friendState.DirtyRoleIds.Count);
-        foreach (var dirtyRoleId in friendState.DirtyRoleIds)
-        {
-            if (friendState.FriendDocs.TryGetValue(dirtyRoleId, out var dbFriend))
-            {
-                var filterDefinition = Builders<DbFriend>.Filter.Eq(item => item.RoleId, dirtyRoleId);
-                writeModels.Add(new ReplaceOneModel<DbFriend>(filterDefinition, dbFriend) { IsUpsert = true });
-            }
-        }
-
-        try
-        {
-            if (writeModels.Count > 0)
-            {
-                await GameDb.Global.DbFriend.Raw.BulkWriteAsync(writeModels, new BulkWriteOptions { IsOrdered = false });
-            }
-            friendState.DirtyRoleIds.Clear();
-        }
-        catch (Exception exception)
-        {
-            Log.Error(exception, "FriendActor 批量刷盘失败，保留脏标记等待重试 (dirtyCount={DirtyCount})", friendState.DirtyRoleIds.Count);
-        }
     }
 
     /*
@@ -139,7 +103,7 @@ public sealed class FriendManager
     }
 
     /*
-     功能：（Center.FriendActor 邮箱内）在内存态原子执行申请/同意/拒绝/删友/拉黑/解除拉黑/送礼并登记脏刷盘。
+     功能：（Center.FriendActor 邮箱内）先在内存态原子执行申请/同意/拒绝/删友/拉黑/解除拉黑/送礼，再同步落库。
      */
     public async Task<CenterFriendActionAnswer> HandleFriendActionAsync(FriendActor friendActor, CenterFriendActionAsk friendActionAsk)
     {
@@ -173,7 +137,7 @@ public sealed class FriendManager
         var targetFriendDoc = await GetOrLoadFriendDocAsync(friendState, friendActionReq.TargetRoleId);
         var intimacy = 0;
 
-        // 3. 按操作类型执行内存态关系变更并登记脏刷盘：1=申请、2=同意、3=拒绝、4=删友、5=拉黑、6=解除拉黑、7=送礼增亲密度
+        // 3. 按操作类型先更新内存再落库：1=申请、2=同意、3=拒绝、4=删友、5=拉黑、6=解除拉黑、7=送礼增亲密度
         switch (friendActionReq.ActionType)
         {
             case 1:
@@ -184,7 +148,7 @@ public sealed class FriendManager
                 if (!targetFriendDoc.Requests.Any(item => item.RoleId == friendActionAsk.RoleId))
                 {
                     targetFriendDoc.Requests.Add(_friendProtoManager.CloneRelation(selfRelation));
-                    friendState.DirtyRoleIds.Add(friendActionReq.TargetRoleId);
+                    await GameDb.Global.DbFriend.ReplaceAsync(targetFriendDoc);
                 }
                 break;
 
@@ -198,20 +162,20 @@ public sealed class FriendManager
                 {
                     targetFriendDoc.Friends.Add(_friendProtoManager.CloneRelation(selfRelation));
                 }
-                friendState.DirtyRoleIds.Add(friendActionAsk.RoleId);
-                friendState.DirtyRoleIds.Add(friendActionReq.TargetRoleId);
+                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
+                await GameDb.Global.DbFriend.ReplaceAsync(targetFriendDoc);
                 break;
 
             case 3:
                 myFriendDoc.Requests.RemoveAll(item => item.RoleId == friendActionReq.TargetRoleId);
-                friendState.DirtyRoleIds.Add(friendActionAsk.RoleId);
+                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
                 break;
 
             case 4:
                 myFriendDoc.Friends.RemoveAll(item => item.RoleId == friendActionReq.TargetRoleId);
                 targetFriendDoc.Friends.RemoveAll(item => item.RoleId == friendActionAsk.RoleId);
-                friendState.DirtyRoleIds.Add(friendActionAsk.RoleId);
-                friendState.DirtyRoleIds.Add(friendActionReq.TargetRoleId);
+                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
+                await GameDb.Global.DbFriend.ReplaceAsync(targetFriendDoc);
                 break;
 
             case 5:
@@ -220,12 +184,12 @@ public sealed class FriendManager
                 {
                     myFriendDoc.Blacklist.Add(_friendProtoManager.CloneRelation(targetProfile));
                 }
-                friendState.DirtyRoleIds.Add(friendActionAsk.RoleId);
+                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
                 break;
 
             case 6:
                 myFriendDoc.Blacklist.RemoveAll(item => item.RoleId == friendActionReq.TargetRoleId);
-                friendState.DirtyRoleIds.Add(friendActionAsk.RoleId);
+                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
                 break;
 
             case 7:
@@ -236,7 +200,7 @@ public sealed class FriendManager
                 }
                 friendEntry.Intimacy += 10;
                 intimacy = friendEntry.Intimacy;
-                friendState.DirtyRoleIds.Add(friendActionAsk.RoleId);
+                await GameDb.Global.DbFriend.ReplaceAsync(myFriendDoc);
                 break;
 
             default:
@@ -255,30 +219,5 @@ public sealed class FriendManager
                 Intimacy = intimacy
             }
         };
-    }
-
-    /*
-     功能：（Center.FriendService 定时任务 -> Center.FriendActor）周期将脏好友文档批量异步刷盘。
-     */
-    public async Task<FriendFlushAnswer> HandleFriendFlushAsync(FriendActor friendActor, FriendFlushAsk friendFlushAsk)
-    {
-        if (friendActor.HasState())
-        {
-            await FlushDirtyToDbAsync(friendActor.MustState());
-        }
-        return new FriendFlushAnswer { Ok = true };
-    }
-
-    /*
-     功能：（Center 优雅停服 -> Center.FriendActor）强制刷盘全部脏好友文档并关闭 Actor。
-     */
-    public async Task<FriendShutdownAnswer> HandleFriendShutdownAsync(FriendActor friendActor, FriendShutdownAsk friendShutdownAsk)
-    {
-        if (friendActor.HasState())
-        {
-            await FlushDirtyToDbAsync(friendActor.MustState());
-        }
-        friendActor.Close();
-        return new FriendShutdownAnswer { Ok = true };
     }
 }
