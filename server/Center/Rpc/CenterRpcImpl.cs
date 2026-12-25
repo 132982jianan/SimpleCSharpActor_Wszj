@@ -1,9 +1,11 @@
 using Center.Modules.Auction;
+using Center.Modules.Chat;
 using Center.Modules.CrossMapRoute;
+using Center.Modules.Friend;
 using Center.Modules.Guild;
+using Center.Modules.Mail;
 using Center.Modules.Match;
 using Center.Modules.Player;
-using Center.Modules.SocialChat;
 using Center.Modules.Team;
 using Center.Modules.WorldBoss;
 using Common.Di;
@@ -23,8 +25,10 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     [Inject] private AuctionService _auctionService = null!;
     [Inject] private TeamService _teamService = null!;
     [Inject] private MatchService _matchService = null!;
-    [Inject] private SocialChatService _socialChatService = null!;
+    [Inject] private FriendService _friendService = null!;
+    [Inject] private ChatService _chatService = null!;
     [Inject] private WorldBossService _worldBossService = null!;
+    [Inject] private MailService _mailService = null!;
 
     // ==================== 在线路由索引 ====================
     /*
@@ -232,37 +236,38 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
         return _matchService.MatchCancelAsync(request);
     }
 
-    // ==================== 好友与多频道聊天领域 ====================
+    // ==================== 好友领域 ====================
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.SocialChatService）受理查询好友、申请与黑名单列表 gRPC 请求，委托 SocialChatService 处理。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendActor）受理查询好友、申请与黑名单列表 gRPC 请求，委托 FriendService 投递 FriendActor。
     */
     public override Task<CenterFriendListAnswer> FriendList(CenterFriendListAsk request, ServerCallContext context)
     {
-        return _socialChatService.FriendListAsync(request);
+        return _friendService.FriendListAsync(request);
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.SocialChatService）受理好友关系操作 gRPC 请求，委托 SocialChatService 处理。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.FriendActor）受理好友关系操作 gRPC 请求，委托 FriendService 投递 FriendActor。
     */
     public override Task<CenterFriendActionAnswer> FriendAction(CenterFriendActionAsk request, ServerCallContext context)
     {
-        return _socialChatService.FriendActionAsync(request);
+        return _friendService.FriendActionAsync(request);
     }
 
+    // ==================== 多频道聊天领域 ====================
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.SocialChatService）受理发送多频道聊天消息 gRPC 请求，委托 SocialChatService 处理。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.ChatActor）受理发送多频道聊天消息 gRPC 请求，委托 ChatService 投递 ChatActor。
     */
     public override Task<CenterChatSendAnswer> ChatSend(CenterChatSendAsk request, ServerCallContext context)
     {
-        return _socialChatService.ChatSendAsync(request);
+        return _chatService.ChatSendAsync(request);
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.SocialChatService）受理查询频道聊天历史记录 gRPC 请求，委托 SocialChatService 处理。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.ChatActor）受理查询频道聊天历史记录 gRPC 请求，委托 ChatService 投递 ChatActor。
     */
     public override Task<CenterChatHistoryAnswer> ChatHistory(CenterChatHistoryAsk request, ServerCallContext context)
     {
-        return _socialChatService.ChatHistoryAsync(request);
+        return _chatService.ChatHistoryAsync(request);
     }
 
     // ==================== 世界 Boss 领域 ====================
@@ -280,5 +285,30 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     public override Task<CenterWorldBossReportKilledAnswer> WorldBossReportKilled(CenterWorldBossReportKilledAsk request, ServerCallContext context)
     {
         return _worldBossService.WorldBossReportKilledAsync(request);
+    }
+
+    // ==================== 邮件领域 ====================
+    /*
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.MailActor）受理查询角色有效邮件列表 gRPC 请求，委托 MailService 投递 MailActor。
+    */
+    public override Task<CenterMailListAnswer> MailList(CenterMailListAsk request, ServerCallContext context)
+    {
+        return _mailService.MailListAsync(request);
+    }
+
+    /*
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.MailActor）受理领取单封或全部邮件附件 gRPC 请求，委托 MailService 投递 MailActor。
+    */
+    public override Task<CenterMailClaimAnswer> MailClaim(CenterMailClaimAsk request, ServerCallContext context)
+    {
+        return _mailService.MailClaimAsync(request);
+    }
+
+    /*
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.MailActor）受理删除指定邮件或一键清理已领邮件 gRPC 请求，委托 MailService 投递 MailActor。
+    */
+    public override Task<CenterMailDeleteAnswer> MailDelete(CenterMailDeleteAsk request, ServerCallContext context)
+    {
+        return _mailService.MailDeleteAsync(request);
     }
 }

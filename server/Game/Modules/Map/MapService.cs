@@ -773,21 +773,46 @@ public sealed class MapService : IService
     }
 
     /*
-     功能：（Game.PlayerActor -> MongoDB -> Game.SessionActor）查询指定目标角色的摘要、公会、称号与穿戴装备详情并回包给观摩方。
+     功能：（Game.PlayerActor -> 目标 PlayerActor / 兜底 MongoDB）优先从同节点在线 PlayerActor 内存态读取角色观摩详情，离线或跨服时再兜底查询 MongoDB。
      */
     public async Task HandleMapInspectPlayerReqAsync(PlayerActor playerActor, MapInspectPlayerReq inspectReq)
     {
-        // 1. 从共享单 MongoDB 加载目标角色主档并校验未删除
-        var state = playerActor.MustState();
-        var targetRole = await Common.Mongo.GameDb.Global.DbRole.FindByIdAsync(inspectReq.TargetRoleId);
-        if (targetRole is null || targetRole.Deleted)
+        // 1. 观摩自身时直接读取当前 PlayerActor 内存态（严禁自调用死锁）
+        var playerState = playerActor.MustState();
+        if (inspectReq.TargetRoleId == playerState.DbRole.RoleId)
         {
-            _playerService.PushToPlayer(state, new MapInspectPlayerResp { Code = ErrorCode.RoleNotFound });
+            var selfResponse = new MapInspectPlayerResp
+            {
+                Code = ErrorCode.ErrOk,
+                Brief = _playerService.BuildRoleBrief(playerState.DbRole),
+                GuildName = playerState.DbRole.GuildName,
+                TitleId = playerState.DbRole.TitleId
+            };
+            foreach (var equipSlot in playerState.DbRole.EquipSlots)
+            {
+                selfResponse.Equips.Add(_playerService.BuildEquipSlotProto(equipSlot));
+            }
+            _playerService.PushToPlayer(playerState, selfResponse);
             return;
         }
 
-        // 2. 组装角色摘要、外观称号与 5 部位装备视图并推送给客户端
-        var resp = new MapInspectPlayerResp
+        // 2. 优先无锁读取同节点在线角色的内存观摩快照（零数据库访问、零跨 Actor 死锁）
+        var onlineInspectResponse = _playerService.TryGetOnlineInspectSnapshot(inspectReq.TargetRoleId);
+        if (onlineInspectResponse is not null)
+        {
+            _playerService.PushToPlayer(playerState, onlineInspectResponse);
+            return;
+        }
+
+        // 3. 目标角色不在线或位于其他节点时兜底查询共享单 MongoDB
+        var targetRole = await Common.Mongo.GameDb.Global.DbRole.FindByIdAsync(inspectReq.TargetRoleId);
+        if (targetRole is null || targetRole.Deleted)
+        {
+            _playerService.PushToPlayer(playerState, new MapInspectPlayerResp { Code = ErrorCode.RoleNotFound });
+            return;
+        }
+
+        var response = new MapInspectPlayerResp
         {
             Code = ErrorCode.ErrOk,
             Brief = _playerService.BuildRoleBrief(targetRole),
@@ -796,8 +821,8 @@ public sealed class MapService : IService
         };
         foreach (var equipSlot in targetRole.EquipSlots)
         {
-            resp.Equips.Add(_playerService.BuildEquipSlotProto(equipSlot));
+            response.Equips.Add(_playerService.BuildEquipSlotProto(equipSlot));
         }
-        _playerService.PushToPlayer(state, resp);
+        _playerService.PushToPlayer(playerState, response);
     }
 }

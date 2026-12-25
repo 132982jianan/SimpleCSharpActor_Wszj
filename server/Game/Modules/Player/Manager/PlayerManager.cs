@@ -40,6 +40,7 @@ public sealed class PlayerManager
     [Inject] private Cluster _cluster = null!;
 
     private readonly ConcurrentDictionary<long, int> _onlineRoleSectors = new();
+    private readonly ConcurrentDictionary<long, MapInspectPlayerResp> _onlineInspectSnapshots = new();
 
     /*
      功能：（GameStart / DaemonRpcImpl -> Game.PlayerManager）读取本节点当前已登记在线的角色总数。
@@ -116,6 +117,7 @@ public sealed class PlayerManager
         state.Dirty = true;
 
         _onlineRoleSectors[dbRole.RoleId] = dbRole.SectorId;
+        RefreshOnlineInspectSnapshot(dbRole);
 
         // 4. 检测逻辑跨天并发布领域事件（PlayerDayChangedEvent / PlayerLoginEvent）
         var todayKey = GameClock.Global.CurrentDayKey();
@@ -254,6 +256,7 @@ public sealed class PlayerManager
         {
             // 1. 从本节点在线角色表中移除该角色
             _onlineRoleSectors.TryRemove(state.DbRole.RoleId, out _);
+        _onlineInspectSnapshots.TryRemove(state.DbRole.RoleId, out _);
 
             // 2. 仅在非跨服迁出场景执行离图、落库与 Center 下线上报（切出流程已在迁出阶段完成）
             if (!offlineAsk.IsTransferOut && !state.IsTransferringOut)
@@ -319,6 +322,7 @@ public sealed class PlayerManager
         state.DbRole.UpdatedAt = DateTime.UtcNow;
         await GameDb.Global.DbRole.ReplaceAsync(state.DbRole);
         _onlineRoleSectors.TryRemove(state.DbRole.RoleId, out _);
+        _onlineInspectSnapshots.TryRemove(state.DbRole.RoleId, out _);
 
         // 3. 查询本账号在当前区服下的全部角色摘要，推送退回选角应答并销毁 PlayerActor
         var roles = await GameDb.Global.DbRole.Raw
@@ -436,6 +440,7 @@ public sealed class PlayerManager
         });
 
         _onlineRoleSectors.TryRemove(state.DbRole.RoleId, out _);
+        _onlineInspectSnapshots.TryRemove(state.DbRole.RoleId, out _);
         playerActor.Close();
     }
 
@@ -606,6 +611,7 @@ public sealed class PlayerManager
         var state = playerActor.MustState();
         state.BaseAttrsSnapshot = _attrManager.RecalculateBaseAttrs(state.DbRole);
         state.Dirty = true;
+        RefreshOnlineInspectSnapshot(state.DbRole);
 
         // 2. 若玩家当前位于 3D 场景中，异步推送最新属性快照给 MapActor 刷新战斗数值
         if (state.CurrentMapInstanceId > 0L)
@@ -794,5 +800,34 @@ public sealed class PlayerManager
         role.Hp = Math.Max(1, leaveAnswer.Hp);
         role.Mp = Math.Max(0, leaveAnswer.Mp);
         role.SavedBuffIds = leaveAnswer.SavedBuffIds.ToList();
+    }
+
+    /*
+     功能：（Game.PlayerManager 内部）依据角色当前内存态刷新在线观摩快照，供场景观摩零查库无锁读取。
+     */
+    private void RefreshOnlineInspectSnapshot(DbRole dbRole)
+    {
+        var inspectSnapshot = new MapInspectPlayerResp
+        {
+            Code = ErrorCode.ErrOk,
+            Brief = _playerProtoManager.BuildRoleBrief(dbRole),
+            GuildName = dbRole.GuildName,
+            TitleId = dbRole.TitleId
+        };
+        foreach (var equipSlot in dbRole.EquipSlots)
+        {
+            inspectSnapshot.Equips.Add(_playerProtoManager.BuildEquipSlotProto(equipSlot));
+        }
+        _onlineInspectSnapshots[dbRole.RoleId] = inspectSnapshot;
+    }
+
+    /*
+     功能：（Game 并发只读上下文 -> PlayerManager）无锁读取同节点在线角色观摩快照副本。
+     */
+    public MapInspectPlayerResp? TryGetOnlineInspectSnapshot(long targetRoleId)
+    {
+        return _onlineInspectSnapshots.TryGetValue(targetRoleId, out var inspectSnapshot)
+            ? inspectSnapshot.Clone()
+            : null;
     }
 }

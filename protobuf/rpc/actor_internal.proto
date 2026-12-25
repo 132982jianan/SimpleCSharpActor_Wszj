@@ -435,3 +435,85 @@ message MapInspectStatsAnswer {
   bool ok = 1;
   string message = 2;
 }
+
+// ==================== Center.MailActor 内部消息 ====================
+message MailSendAsk {
+  int64 receiverRoleId = 1;
+  int32 sectorId = 2;
+  string title = 3;
+  string content = 4;
+  string senderName = 5;
+  int64 sendTime = 6;
+  int64 expireAt = 7;
+  repeated proto.IntPair attachments = 8;
+}
+message MailSendAnswer {
+  bool ok = 1;
+  int64 mailId = 2;
+}
+
+message MailFlushAsk {
+  bool force = 1;
+}
+message MailFlushAnswer {
+  bool ok = 1;
+}
+
+message MailShutdownAsk {
+}
+message MailShutdownAnswer {
+  bool ok = 1;
+}
+
+// ==================== Center.FriendActor / GuildMgrActor / AuctionActor / WorldBossActor 刷盘停服消息 ====================
+message FriendFlushAsk {
+  bool force = 1;
+}
+message FriendFlushAnswer {
+  bool ok = 1;
+}
+
+message FriendShutdownAsk {
+}
+message FriendShutdownAnswer {
+  bool ok = 1;
+}
+
+message GuildFlushAsk {
+  bool force = 1;
+}
+message GuildFlushAnswer {
+  bool ok = 1;
+}
+
+message GuildShutdownAsk {
+}
+message GuildShutdownAnswer {
+  bool ok = 1;
+}
+
+message AuctionFlushAsk {
+  bool force = 1;
+}
+message AuctionFlushAnswer {
+  bool ok = 1;
+}
+
+message AuctionShutdownAsk {
+}
+message AuctionShutdownAnswer {
+  bool ok = 1;
+}
+
+message WorldBossFlushAsk {
+  bool force = 1;
+}
+message WorldBossFlushAnswer {
+  bool ok = 1;
+}
+
+message WorldBossShutdownAsk {
+}
+message WorldBossShutdownAnswer {
+  bool ok = 1;
+}

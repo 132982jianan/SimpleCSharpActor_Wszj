@@ -1006,6 +1006,42 @@ namespace SimpleRustActor.HotUpdate.Proto
         ChatChannelPrivate = 6,
     }
 
+    /// <summary>运营活动领奖（1=每日签到 2=七日目标 3=每日活跃度宝箱 4=战令等级奖励）（来源：activity.proto）</summary>
+    [ProtoContract]
+    public sealed partial class ActivityClaimReq
+    {
+        /// <summary>活动类型</summary>
+        [ProtoMember(1)]
+        public int ActivityType { get; set; }
+
+        /// <summary>目标天/宝箱/战令等级 ID</summary>
+        [ProtoMember(2)]
+        public int TargetId { get; set; }
+
+    }
+
+    /// <summary>来源：activity.proto</summary>
+    [ProtoContract]
+    public sealed partial class ActivityClaimResp
+    {
+        /// <summary>错误码</summary>
+        [ProtoMember(1)]
+        public ErrorCode Code { get; set; }
+
+        /// <summary>活动类型</summary>
+        [ProtoMember(2)]
+        public int ActivityType { get; set; }
+
+        /// <summary>已领取 ID</summary>
+        [ProtoMember(3)]
+        public int TargetId { get; set; }
+
+        /// <summary>奖励明细</summary>
+        [ProtoMember(4)]
+        public List<IntPair> Rewards { get; set; } = new List<IntPair>();
+
+    }
+
     /// <summary>检索本区拍卖行列表（来源：auction_shop.proto）</summary>
     [ProtoContract]
     public sealed partial class AuctionListReq
@@ -3688,13 +3724,13 @@ namespace SimpleRustActor.HotUpdate.Proto
 
     }
 
-    /// <summary>查询邮件列表（来源：mail_activity.proto）</summary>
+    /// <summary>查询邮件列表（来源：mail.proto）</summary>
     [ProtoContract]
     public sealed partial class MailListReq
     {
     }
 
-    /// <summary>来源：mail_activity.proto</summary>
+    /// <summary>来源：mail.proto</summary>
     [ProtoContract]
     public sealed partial class MailListResp
     {
@@ -3708,7 +3744,7 @@ namespace SimpleRustActor.HotUpdate.Proto
 
     }
 
-    /// <summary>领取邮件附件（mailId=0 表示一键领取全部）（来源：mail_activity.proto）</summary>
+    /// <summary>领取邮件附件（mailId=0 表示一键领取全部）（来源：mail.proto）</summary>
     [ProtoContract]
     public sealed partial class MailClaimReq
     {
@@ -3718,7 +3754,7 @@ namespace SimpleRustActor.HotUpdate.Proto
 
     }
 
-    /// <summary>来源：mail_activity.proto</summary>
+    /// <summary>来源：mail.proto</summary>
     [ProtoContract]
     public sealed partial class MailClaimResp
     {
@@ -3736,7 +3772,7 @@ namespace SimpleRustActor.HotUpdate.Proto
 
     }
 
-    /// <summary>删除邮件（mailId=0 表示一键删除所有已读已领邮件）（来源：mail_activity.proto）</summary>
+    /// <summary>删除邮件（mailId=0 表示一键删除所有已读已领邮件）（来源：mail.proto）</summary>
     [ProtoContract]
     public sealed partial class MailDeleteReq
     {
@@ -3746,7 +3782,7 @@ namespace SimpleRustActor.HotUpdate.Proto
 
     }
 
-    /// <summary>来源：mail_activity.proto</summary>
+    /// <summary>来源：mail.proto</summary>
     [ProtoContract]
     public sealed partial class MailDeleteResp
     {
@@ -3760,43 +3796,7 @@ namespace SimpleRustActor.HotUpdate.Proto
 
     }
 
-    /// <summary>运营活动领奖（1=每日签到 2=七日目标 3=每日活跃度宝箱 4=战令等级奖励）（来源：mail_activity.proto）</summary>
-    [ProtoContract]
-    public sealed partial class ActivityClaimReq
-    {
-        /// <summary>活动类型</summary>
-        [ProtoMember(1)]
-        public int ActivityType { get; set; }
-
-        /// <summary>目标天/宝箱/战令等级 ID</summary>
-        [ProtoMember(2)]
-        public int TargetId { get; set; }
-
-    }
-
-    /// <summary>来源：mail_activity.proto</summary>
-    [ProtoContract]
-    public sealed partial class ActivityClaimResp
-    {
-        /// <summary>错误码</summary>
-        [ProtoMember(1)]
-        public ErrorCode Code { get; set; }
-
-        /// <summary>活动类型</summary>
-        [ProtoMember(2)]
-        public int ActivityType { get; set; }
-
-        /// <summary>已领取 ID</summary>
-        [ProtoMember(3)]
-        public int TargetId { get; set; }
-
-        /// <summary>奖励明细</summary>
-        [ProtoMember(4)]
-        public List<IntPair> Rewards { get; set; } = new List<IntPair>();
-
-    }
-
-    /// <summary>收到新邮件推送（来源：mail_activity.proto）</summary>
+    /// <summary>收到新邮件推送（来源：mail.proto）</summary>
     [ProtoContract]
     public sealed partial class MailNewPush
     {
@@ -3806,7 +3806,7 @@ namespace SimpleRustActor.HotUpdate.Proto
 
     }
 
-    /// <summary>邮件详情条目（来源：mail_activity.proto）</summary>
+    /// <summary>邮件详情条目（来源：mail.proto）</summary>
     [ProtoContract]
     public sealed partial class MailEntry
     {

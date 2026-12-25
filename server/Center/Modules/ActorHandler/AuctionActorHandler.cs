@@ -29,5 +29,13 @@ public sealed class AuctionActorHandler : IActorHandler
 
         //功能：（Game.PlayerActor -> Center.AuctionActor）卖家下架未出价拍品并通过邮件退回。
         actorGroup.ProtoRequestSpawn<CenterAuctionCancelAsk, CenterAuctionCancelAnswer>((actor, cancelAsk, _) => _auctionService.HandleAuctionCancelAsync(actor, cancelAsk));
+
+        /*******************非玩家请求*******************/
+
+        //功能：（Center.AuctionService 定时任务 -> Center.AuctionActor）将脏拍品文档批量异步刷盘。
+        actorGroup.ProtoRequest<AuctionFlushAsk, AuctionFlushAnswer>(_auctionService.HandleAuctionFlushAsync);
+
+        //功能：（Center.AuctionService 优雅停服 -> Center.AuctionActor）强制刷盘全部脏拍品并关闭 Actor。
+        actorGroup.ProtoRequest<AuctionShutdownAsk, AuctionShutdownAnswer>(_auctionService.HandleAuctionShutdownAsync);
     }
 }

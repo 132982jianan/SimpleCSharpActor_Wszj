@@ -38,5 +38,13 @@ public sealed class GuildMgrActorHandler : IActorHandler
 
         //功能：（Game.PlayerActor -> Center.GuildMgrActor）消耗公会资金升级公会科技。
         actorGroup.ProtoRequestSpawn<CenterGuildTechUpgradeAsk, CenterGuildTechUpgradeAnswer>((actor, techAsk, _) => _guildService.HandleGuildTechUpgradeAsync(actor, techAsk));
+
+        /*******************非玩家请求*******************/
+
+        //功能：（Center.GuildService 定时任务 -> Center.GuildMgrActor）将脏公会文档批量异步刷盘。
+        actorGroup.ProtoRequest<GuildFlushAsk, GuildFlushAnswer>(_guildService.HandleGuildFlushAsync);
+
+        //功能：（Center.GuildService 优雅停服 -> Center.GuildMgrActor）强制刷盘全部脏公会并关闭 Actor。
+        actorGroup.ProtoRequest<GuildShutdownAsk, GuildShutdownAnswer>(_guildService.HandleGuildShutdownAsync);
     }
 }

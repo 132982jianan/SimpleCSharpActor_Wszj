@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Common.Context;
 using Common.Db;
 using Common.Mongo;
@@ -6,10 +7,20 @@ using Common.Service;
 namespace Common.Modules.Id;
 
 /*
- 功能：全集群分布式发号对外唯一服务入口（MongoDB 原子自增用于 Role/Guild/Auction/Mail/Item/Team/MapInstance，内存 IdGroup 用于 Session/Entity/Chat/Buff）。
+ 功能：全集群分布式发号对外唯一服务入口（MongoDB 分段预取序列用于 Guild/Auction/Mail/Item/Team/MapInstance，内存 IdGroup 用于 Session/Entity/Chat/Buff）。
  */
 public sealed class IdService : IService
 {
+    private const long DefaultSegmentBatchSize = 1000L;
+
+    private sealed class SequenceSegment
+    {
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public long NextValue { get; set; }
+        public long LimitValue { get; set; }
+    }
+
+    private readonly ConcurrentDictionary<SeqType, SequenceSegment> _sequenceSegments = new();
     private IdGroup _sessionIdGroup = new(1);
     private IdGroup _chatMsgIdGroup = new(2);
     private IdGroup _runtimeEntityIdGroup = new(3);
@@ -84,51 +95,77 @@ public sealed class IdService : IService
     }
 
     /*
-     功能：（Center 公会业务 -> IdService -> MongoDB）原子自增分配全局唯一公会 ID。
+     功能：（Center 公会业务 -> IdService）从内存分段序列分配全局唯一公会 ID。
      */
     public Task<long> NextGuildIdAsync()
     {
-        return NextGlobalSeqAsync(SeqType.Guild);
+        return NextSegmentedSeqAsync(SeqType.Guild, DefaultSegmentBatchSize);
     }
 
     /*
-     功能：（Center 拍卖行业务 -> IdService -> MongoDB）原子自增分配全局唯一拍品 ID。
+     功能：（Center 拍卖行业务 -> IdService）从内存分段序列分配全局唯一拍品 ID。
      */
     public Task<long> NextAuctionIdAsync()
     {
-        return NextGlobalSeqAsync(SeqType.AuctionItem);
+        return NextSegmentedSeqAsync(SeqType.AuctionItem, DefaultSegmentBatchSize);
     }
 
     /*
-     功能：（Game/Center 邮件业务 -> IdService -> MongoDB）原子自增分配全局唯一邮件 ID。
+     功能：（Center 邮件业务 -> IdService）从内存分段序列分配全局唯一邮件 ID。
      */
     public Task<long> NextMailIdAsync()
     {
-        return NextGlobalSeqAsync(SeqType.Mail);
+        return NextSegmentedSeqAsync(SeqType.Mail, DefaultSegmentBatchSize);
     }
 
     /*
-     功能：（Game 背包/装备业务 -> IdService -> MongoDB）原子自增分配全局唯一道具实例 UID。
+     功能：（Game 背包/装备业务 -> IdService）从内存分段序列分配全局唯一道具实例 UID。
      */
     public Task<long> NextItemUidAsync()
     {
-        return NextGlobalSeqAsync(SeqType.ItemUid);
+        return NextSegmentedSeqAsync(SeqType.ItemUid, DefaultSegmentBatchSize);
     }
 
     /*
-     功能：（Center 组队业务 -> IdService -> MongoDB）原子自增分配全局唯一队伍 ID。
+     功能：（Center 组队业务 -> IdService）从内存分段序列分配全局唯一队伍 ID。
      */
     public Task<long> NextTeamIdAsync()
     {
-        return NextGlobalSeqAsync(SeqType.Team);
+        return NextSegmentedSeqAsync(SeqType.Team, DefaultSegmentBatchSize);
     }
 
     /*
-     功能：（Game/CrossGame 场景业务 -> IdService -> MongoDB）原子自增分配全局唯一动态副本实例 ID。
+     功能：（Game/CrossGame 场景业务 -> IdService）从内存分段序列分配全局唯一动态副本实例 ID。
      */
     public Task<long> NextMapInstanceIdAsync()
     {
-        return NextGlobalSeqAsync(SeqType.MapInstance);
+        return NextSegmentedSeqAsync(SeqType.MapInstance, DefaultSegmentBatchSize);
+    }
+
+    /*
+     功能：（IdService 内部 -> MongoDB）从内存分段缓冲中分配序列号，仅在号段耗尽时向共享库批量预取一段序号。
+     */
+    private async Task<long> NextSegmentedSeqAsync(SeqType seqType, long batchSize)
+    {
+        var sequenceSegment = _sequenceSegments.GetOrAdd(seqType, static _ => new SequenceSegment());
+        await sequenceSegment.Gate.WaitAsync();
+        try
+        {
+            if (sequenceSegment.NextValue <= 0L || sequenceSegment.NextValue > sequenceSegment.LimitValue)
+            {
+                var updatedGlobal = await GameDb.Global.DbGlobal.IncAsync(DbGlobal.FixedId, seqType.FieldPath(), batchSize);
+                var sequenceEnd = updatedGlobal.Seq.TryGetValue(seqType.Key(), out var sequenceValue) ? sequenceValue : batchSize;
+                sequenceSegment.LimitValue = sequenceEnd;
+                sequenceSegment.NextValue = sequenceEnd - batchSize + 1L;
+            }
+            var allocatedId = sequenceSegment.NextValue;
+            sequenceSegment.NextValue++;
+            return allocatedId;
+        }
+        finally
+        {
+            sequenceSegment.Gate.Release();
+        }
     }
 
     /*

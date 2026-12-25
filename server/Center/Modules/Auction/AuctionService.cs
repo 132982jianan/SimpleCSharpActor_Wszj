@@ -13,8 +13,48 @@ namespace Center.Modules.Auction;
 */
 public sealed class AuctionService : IService
 {
+    private const int FlushIntervalSeconds = 10;
+
     [Inject] private ActorManager _actorManager = null!;
     [Inject] private AuctionManager _auctionManager = null!;
+
+    private CancellationTokenSource? _flushTimerCancellationSource;
+
+    /*
+    功能：（CenterStart -> Center.AuctionService -> Center.AuctionActor）启动周期性拍卖行脏数据批量刷盘定时任务。
+    */
+    public Task OnAfterInitAsync()
+    {
+        _flushTimerCancellationSource = new CancellationTokenSource();
+        var cancellationToken = _flushTimerCancellationSource.Token;
+
+        _ = Task.Run(async () =>
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(FlushIntervalSeconds), cancellationToken);
+                    _actorManager.BroadcastProto<AuctionActorId, AuctionActorState, AuctionFlushAsk>(
+                        new AuctionFlushAsk { Force = false });
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+        }, cancellationToken);
+        return Task.CompletedTask;
+    }
+
+    /*
+    功能：（CenterStart -> Center.AuctionService -> Center.AuctionActor）优雅停服时取消定时任务并强制刷盘排空所有区服 AuctionActor。
+    */
+    public async Task OnShutdownAsync()
+    {
+        _flushTimerCancellationSource?.Cancel();
+        await _actorManager.FinalizeProtoAsync<AuctionActorId, AuctionActorState, AuctionShutdownAsk>(new AuctionShutdownAsk());
+    }
 
     /*
     功能：（CenterRpcImpl -> Center.AuctionActor）向目标区服 AuctionActor 发起查询拍卖行列表 CallProtoAsync 请求。
@@ -102,5 +142,21 @@ public sealed class AuctionService : IService
     public Task<CenterAuctionCancelAnswer> HandleAuctionCancelAsync(AuctionActor actor, CenterAuctionCancelAsk cancelAsk)
     {
         return _auctionManager.HandleAuctionCancelAsync(actor, cancelAsk);
+    }
+
+    /*
+    功能：（Center.AuctionActor 邮箱内）受理周期刷盘消息，委托 AuctionManager 批量落库脏拍品。
+    */
+    public Task<AuctionFlushAnswer> HandleAuctionFlushAsync(AuctionActor auctionActor, AuctionFlushAsk auctionFlushAsk)
+    {
+        return _auctionManager.HandleAuctionFlushAsync(auctionActor, auctionFlushAsk);
+    }
+
+    /*
+    功能：（Center.AuctionActor 邮箱内）受理优雅停服消息，委托 AuctionManager 强制落库后关闭 Actor。
+    */
+    public Task<AuctionShutdownAnswer> HandleAuctionShutdownAsync(AuctionActor auctionActor, AuctionShutdownAsk auctionShutdownAsk)
+    {
+        return _auctionManager.HandleAuctionShutdownAsync(auctionActor, auctionShutdownAsk);
     }
 }

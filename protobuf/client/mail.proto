@@ -31,18 +31,6 @@ message MailDeleteResp {
   repeated int64 deletedIds = 2; // 已删除邮件 ID 列表
 }
 
-// 运营活动领奖（1=每日签到 2=七日目标 3=每日活跃度宝箱 4=战令等级奖励）
-message ActivityClaimReq {
-  int32 activityType = 1; // 活动类型
-  int32 targetId = 2;     // 目标天/宝箱/战令等级 ID
-}
-message ActivityClaimResp {
-  ErrorCode code = 1;           // 错误码
-  int32 activityType = 2;       // 活动类型
-  int32 targetId = 3;           // 已领取 ID
-  repeated IntPair rewards = 4; // 奖励明细
-}
-
 // 收到新邮件推送
 message MailNewPush {
   MailEntry mail = 1; // 新邮件内容

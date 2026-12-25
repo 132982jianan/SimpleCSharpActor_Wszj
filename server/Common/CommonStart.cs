@@ -9,7 +9,6 @@ using Common.Modules.Config;
 using Common.Modules.Event;
 using Common.Modules.GameTime;
 using Common.Modules.Id;
-using Common.Modules.Mail;
 using Common.Modules.Rank;
 using Common.Modules.Shop;
 using Common.Mongo;
@@ -40,7 +39,6 @@ public static class CommonStart
         diContainer.Provide(new GameTimeOffsetManager());    // 分布式逻辑时钟 Redis 偏移管理器
         diContainer.ProvideService(new GameTimeService());    // 分布式逻辑时钟服务
         diContainer.ProvideService(new IdService());          // 分布式发号服务（单 MongoDB 序列 + 内存 IdGroup）
-        diContainer.Provide(new MailProtoManager());          // 跨节点邮件 Protobuf 协议组装管理器
         diContainer.ProvideService(new RankRedisManager());   // 排行榜 Redis ZSet 存取管理器
         diContainer.Provide(new DaemonRpcImpl());            // 全集群通用节点运维 gRPC 服务实现
     }

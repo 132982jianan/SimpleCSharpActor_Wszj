@@ -559,4 +559,12 @@ public sealed class PlayerService : IService
     {
         return _playerManager.SyncRoleRanksAsync(role);
     }
+
+    /*
+     功能：（Game.MapService -> Game.PlayerService）无锁读取同节点在线角色的观摩快照副本（零数据库访问、零跨 Actor 互调死锁）。
+     */
+    public MapInspectPlayerResp? TryGetOnlineInspectSnapshot(long targetRoleId)
+    {
+        return _playerManager.TryGetOnlineInspectSnapshot(targetRoleId);
+    }
 }

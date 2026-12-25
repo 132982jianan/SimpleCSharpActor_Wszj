@@ -25,5 +25,11 @@ public sealed class WorldBossActorHandler : IActorHandler
 
         //功能：（Game.MapActor -> Center.WorldBossActor）登记世界 Boss 击杀记录并广播全服捷报跑马灯。
         actorGroup.ProtoRequestSpawn<CenterWorldBossReportKilledAsk, CenterWorldBossReportKilledAnswer>((actor, reportAsk, _) => _worldBossService.HandleWorldBossReportKilledAsync(actor, reportAsk));
+
+        //功能：（Center.WorldBossService 定时任务 -> Center.WorldBossActor）将脏世界 Boss 状态文档批量异步刷盘。
+        actorGroup.ProtoRequest<WorldBossFlushAsk, WorldBossFlushAnswer>(_worldBossService.HandleWorldBossFlushAsync);
+
+        //功能：（Center.WorldBossService 优雅停服 -> Center.WorldBossActor）强制刷盘全部脏世界 Boss 状态并关闭 Actor。
+        actorGroup.ProtoRequest<WorldBossShutdownAsk, WorldBossShutdownAnswer>(_worldBossService.HandleWorldBossShutdownAsync);
     }
 }

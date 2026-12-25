@@ -8,6 +8,7 @@ import "auction_shop.proto";
 import "team.proto";
 import "social_chat.proto";
 import "dungeon_pvp.proto";
+import "mail.proto";
 
 // Center 全局有状态中枢 gRPC 服务（单一职责：一个操作严格占用一对 XxxAsk <-> XxxAnswer，严禁聚合复用）
 service CenterRpcService {
@@ -57,6 +58,11 @@ service CenterRpcService {
   // 世界 Boss 领域（WorldBossActor）
   rpc WorldBossList (CenterWorldBossListAsk) returns (CenterWorldBossListAnswer);
   rpc WorldBossReportKilled (CenterWorldBossReportKilledAsk) returns (CenterWorldBossReportKilledAnswer);
+
+  // 邮件领域（MailActor 按 RoleId 分片，全内存缓存 + 异步批量落库）
+  rpc MailList (CenterMailListAsk) returns (CenterMailListAnswer);
+  rpc MailClaim (CenterMailClaimAsk) returns (CenterMailClaimAnswer);
+  rpc MailDelete (CenterMailDeleteAsk) returns (CenterMailDeleteAnswer);
 }
 
 // ==================== 在线路由索引 ====================
@@ -467,4 +473,38 @@ message CenterWorldBossReportKilledAsk {
 }
 message CenterWorldBossReportKilledAnswer {
   bool ok = 1;
+}
+
+// ==================== 邮件领域 ====================
+message CenterMailListAsk {
+  int64 roleId = 1;
+  proto.MailListReq req = 2;
+}
+message CenterMailListAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.MailListResp resp = 4;
+}
+
+message CenterMailClaimAsk {
+  int64 roleId = 1;
+  proto.MailClaimReq req = 2;
+}
+message CenterMailClaimAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.MailClaimResp resp = 4;
+}
+
+message CenterMailDeleteAsk {
+  int64 roleId = 1;
+  proto.MailDeleteReq req = 2;
+}
+message CenterMailDeleteAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.MailDeleteResp resp = 4;
 }
