@@ -27,40 +27,10 @@ public sealed class CenterPlayerMgrManager
      */
     public Task<CenterPlayerOnlineAnswer> HandlePlayerOnlineAsync(CenterPlayerOnlineAsk onlineAsk)
     {
-        var currentNodeId = onlineAsk.CurrentNodeId > 0 ? onlineAsk.CurrentNodeId : onlineAsk.SectorId;
         _players.AddOrUpdate(
             onlineAsk.RoleId,
-            _ => new CenterPlayerInfo
-            {
-                AccountId = onlineAsk.AccountId,
-                RoleId = onlineAsk.RoleId,
-                SectorId = onlineAsk.SectorId,
-                CurrentNodeId = currentNodeId,
-                Name = onlineAsk.Name,
-                Profession = onlineAsk.Profession,
-                Level = onlineAsk.Level,
-                CombatPower = onlineAsk.CombatPower,
-                MapId = onlineAsk.MapId,
-                LineId = onlineAsk.LineId,
-                GuildId = onlineAsk.GuildId,
-                Online = true
-            },
-            (_, existingPlayer) => new CenterPlayerInfo
-            {
-                AccountId = onlineAsk.AccountId,
-                RoleId = onlineAsk.RoleId,
-                SectorId = onlineAsk.SectorId,
-                CurrentNodeId = currentNodeId,
-                Name = onlineAsk.Name,
-                Profession = onlineAsk.Profession,
-                Level = onlineAsk.Level,
-                CombatPower = onlineAsk.CombatPower,
-                MapId = onlineAsk.MapId,
-                LineId = onlineAsk.LineId,
-                GuildId = onlineAsk.GuildId,
-                TeamId = existingPlayer.TeamId,
-                Online = true
-            });
+            _ => BuildOnlinePlayerInfo(onlineAsk, 0L),
+            (_, existingPlayer) => BuildOnlinePlayerInfo(onlineAsk, existingPlayer.TeamId));
 
         return Task.FromResult(new CenterPlayerOnlineAnswer { Ok = true });
     }
@@ -284,6 +254,29 @@ public sealed class CenterPlayerMgrManager
                 MsgId = msgId,
                 Body = bodyBytes
             }, callOptions));
+    }
+
+    /*
+     功能：（CenterPlayerMgrManager 内部转换）从上线请求构造在线状态（Online=true）的玩家路由与摘要条目。
+     */
+    private static CenterPlayerInfo BuildOnlinePlayerInfo(CenterPlayerOnlineAsk onlineAsk, long teamId)
+    {
+        return new CenterPlayerInfo
+        {
+            AccountId = onlineAsk.AccountId,
+            RoleId = onlineAsk.RoleId,
+            SectorId = onlineAsk.SectorId,
+            CurrentNodeId = onlineAsk.CurrentNodeId > 0 ? onlineAsk.CurrentNodeId : onlineAsk.SectorId,
+            Name = onlineAsk.Name,
+            Profession = onlineAsk.Profession,
+            Level = onlineAsk.Level,
+            CombatPower = onlineAsk.CombatPower,
+            MapId = onlineAsk.MapId,
+            LineId = onlineAsk.LineId,
+            GuildId = onlineAsk.GuildId,
+            TeamId = teamId,
+            Online = true
+        };
     }
 
     /*
