@@ -37,6 +37,21 @@ public sealed class AccountManager
     [Inject] private Cluster _cluster = null!;
 
     /*
+     功能：（Game.AccountActor 邮箱内）获取或初始化 AccountActor 内存状态。
+     */
+    private static AccountActorState EnsureAccountState(AccountActor accountActor)
+    {
+        if (accountActor.State is { } existingState)
+        {
+            return existingState;
+        }
+
+        var accountState = new AccountActorState();
+        accountActor.SetState(accountState);
+        return accountState;
+    }
+
+    /*
      功能：（Game.SessionActor -> Game.AccountActor -> 远端 Game / Game.SessionActor）处理常规账号登录，执行本服顶号校验、共享单 MongoDB 原子占位、跨服顶号通知以及区服角色列表下发。
      */
     public async Task<AccountLoginAnswer> HandleLoginAsync(AccountActor accountActor, AccountLoginAsk loginAsk, bool spawning)
@@ -129,7 +144,7 @@ public sealed class AccountManager
         }
 
         // 5. 初始化 AccountActor 内存状态，查询本区服角色列表并向 SessionActor 推送登录成功应答
-        var state = accountActor.StateOrInsert(() => new AccountActorState());
+        var state = EnsureAccountState(accountActor);
         state.AccountId = loginAsk.AccountId;
         state.LoginName = loginAsk.LoginName;
         state.SectorId = sectorId;
@@ -174,7 +189,7 @@ public sealed class AccountManager
         await GameDb.Global.DbAccount.Raw.UpdateOneAsync(filter, update);
 
         // 2. 初始化目标服 AccountActor 状态并直接绑定活跃角色
-        var state = accountActor.StateOrInsert(() => new AccountActorState());
+        var state = EnsureAccountState(accountActor);
         state.AccountId = transferAsk.AccountId;
         state.LoginName = transferAsk.LoginName;
         state.SectorId = transferAsk.SectorId;

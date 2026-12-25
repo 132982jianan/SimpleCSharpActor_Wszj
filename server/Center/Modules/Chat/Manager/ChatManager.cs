@@ -23,12 +23,27 @@ public sealed class ChatManager
     [Inject] private CenterPlayerMgrService _playerMgrService = null!;
 
     /*
+     功能：（Center.ChatActor 邮箱内）获取或初始化 ChatActor 内存状态。
+     */
+    private static ChatActorState EnsureChatState(ChatActor chatActor)
+    {
+        if (chatActor.State is { } existingState)
+        {
+            return existingState;
+        }
+
+        var chatState = new ChatActorState();
+        chatActor.SetState(chatState);
+        return chatState;
+    }
+
+    /*
      功能：（Center.ChatActor 邮箱内 -> Center.CenterPlayerMgrService）校验聊天正文、更新内存频道历史、异步备份 Redis 并按频道路由广播。
      */
     public Task<CenterChatSendAnswer> HandleChatSendAsync(ChatActor chatActor, CenterChatSendAsk chatSendAsk)
     {
         // 1. 校验聊天内容非空且不超过全局配置长度上限
-        var chatState = chatActor.StateOrInsert(() => new ChatActorState());
+        var chatState = EnsureChatState(chatActor);
         var chatSendReq = chatSendAsk.Req ?? new ChatSendReq();
         var content = (chatSendReq.Content ?? string.Empty).Trim();
         var maxContentLen = _globalConfigModule.Current.ChatMaxContentLen;
@@ -144,7 +159,7 @@ public sealed class ChatManager
     public async Task<CenterChatHistoryAnswer> HandleChatHistoryAsync(ChatActor chatActor, CenterChatHistoryAsk chatHistoryAsk)
     {
         // 1. 构造频道历史键并按需从 Redis 首次懒恢复
-        var chatState = chatActor.StateOrInsert(() => new ChatActorState());
+        var chatState = EnsureChatState(chatActor);
         var chatHistoryReq = chatHistoryAsk.Req ?? new ChatHistoryReq();
         var historyKey = BuildHistoryKey(
             chatHistoryReq.Channel,

@@ -1,199 +1,265 @@
 using System.Collections.Concurrent;
-using Center.Modules.Player.Actor;
 using Center.Modules.Player.Model;
+using Common.Db;
 using Common.Di;
+using Common.Mongo;
 using Common.Proto;
 using Common.Rpc;
 using Google.Protobuf;
+using MongoDB.Driver;
 using Rpc;
 
 namespace Center.Modules.Player.Manager;
 
 /*
-功能：Center 在线玩家路由索引与跨节点定向推送管理器，同时维护 Actor 串行主表与线程安全读快照。
-*/
+ 功能：Center 全服玩家在线路由与摘要统一缓存管理器。
+ 使用单个 ConcurrentDictionary 同时维护在线路由与离线角色摘要缓存（Online 标识在线态）：
+ 在线角色直接命中内存实时数据；未命中缓存的离线角色自动从 MongoDB 拉取并写入字典缓存。
+ */
 public sealed class CenterPlayerMgrManager
 {
     [Inject] private Cluster _cluster = null!;
 
-    private readonly ConcurrentDictionary<long, CenterOnlinePlayer> _onlineSnapshot = new();
+    private readonly ConcurrentDictionary<long, CenterPlayerInfo> _players = new();
 
     /*
-    功能：（Center.CenterPlayerMgrActor 邮箱内）登记或覆盖玩家在线路由记录，保留既有跨服队伍绑定并同步刷新并发快照。
-    */
-    public Task<CenterPlayerOnlineAnswer> HandlePlayerOnlineAsync(CenterPlayerMgrActor actor, CenterPlayerOnlineAsk onlineAsk)
+     功能：（CenterRpcImpl -> CenterPlayerMgrManager）并发登记或更新在线玩家路由与摘要（Online=true），保留既有跨服队伍绑定。
+     */
+    public Task<CenterPlayerOnlineAnswer> HandlePlayerOnlineAsync(CenterPlayerOnlineAsk onlineAsk)
     {
-        // 1. 获取在线路由 Actor 状态并构造最新在线玩家记录
-        var state = actor.StateOrInsert(() => new CenterPlayerMgrActorState());
-        var onlinePlayer = new CenterOnlinePlayer
-        {
-            AccountId = onlineAsk.AccountId,
-            RoleId = onlineAsk.RoleId,
-            SectorId = onlineAsk.SectorId,
-            CurrentNodeId = onlineAsk.CurrentNodeId > 0 ? onlineAsk.CurrentNodeId : onlineAsk.SectorId,
-            Name = onlineAsk.Name,
-            Profession = onlineAsk.Profession,
-            Level = onlineAsk.Level,
-            CombatPower = onlineAsk.CombatPower,
-            MapId = onlineAsk.MapId,
-            LineId = onlineAsk.LineId,
-            GuildId = onlineAsk.GuildId
-        };
+        var currentNodeId = onlineAsk.CurrentNodeId > 0 ? onlineAsk.CurrentNodeId : onlineAsk.SectorId;
+        _players.AddOrUpdate(
+            onlineAsk.RoleId,
+            _ => new CenterPlayerInfo
+            {
+                AccountId = onlineAsk.AccountId,
+                RoleId = onlineAsk.RoleId,
+                SectorId = onlineAsk.SectorId,
+                CurrentNodeId = currentNodeId,
+                Name = onlineAsk.Name,
+                Profession = onlineAsk.Profession,
+                Level = onlineAsk.Level,
+                CombatPower = onlineAsk.CombatPower,
+                MapId = onlineAsk.MapId,
+                LineId = onlineAsk.LineId,
+                GuildId = onlineAsk.GuildId,
+                Online = true
+            },
+            (_, existingPlayer) => new CenterPlayerInfo
+            {
+                AccountId = onlineAsk.AccountId,
+                RoleId = onlineAsk.RoleId,
+                SectorId = onlineAsk.SectorId,
+                CurrentNodeId = currentNodeId,
+                Name = onlineAsk.Name,
+                Profession = onlineAsk.Profession,
+                Level = onlineAsk.Level,
+                CombatPower = onlineAsk.CombatPower,
+                MapId = onlineAsk.MapId,
+                LineId = onlineAsk.LineId,
+                GuildId = onlineAsk.GuildId,
+                TeamId = existingPlayer.TeamId,
+                Online = true
+            });
 
-        // 2. 若角色此前已存在在线记录（如切服重登），继承既有队伍绑定
-        if (state.OnlinePlayers.TryGetValue(onlineAsk.RoleId, out var existingPlayer))
-        {
-            onlinePlayer.TeamId = existingPlayer.TeamId;
-        }
-
-        // 3. 更新 Actor 主表与并发快照并返回成功应答
-        state.OnlinePlayers[onlineAsk.RoleId] = onlinePlayer;
-        _onlineSnapshot[onlineAsk.RoleId] = onlinePlayer;
         return Task.FromResult(new CenterPlayerOnlineAnswer { Ok = true });
     }
 
     /*
-    功能：（Center.CenterPlayerMgrActor 邮箱内）按有效非零字段增量更新在线角色的当前节点、等级、战力、地图分线与公会信息。
-    */
-    public Task<CenterPlayerUpdateAnswer> HandlePlayerUpdateAsync(CenterPlayerMgrActor actor, CenterPlayerUpdateAsk updateAsk)
+     功能：（CenterRpcImpl -> CenterPlayerMgrManager）按有效非零字段增量更新在线角色的当前节点、等级、战力、地图分线与公会信息。
+     */
+    public Task<CenterPlayerUpdateAnswer> HandlePlayerUpdateAsync(CenterPlayerUpdateAsk updateAsk)
     {
-        // 1. 获取在线路由 Actor 状态并查找目标角色在线记录
-        var state = actor.StateOrInsert(() => new CenterPlayerMgrActorState());
-        if (state.OnlinePlayers.TryGetValue(updateAsk.RoleId, out var onlinePlayer))
+        if (_players.TryGetValue(updateAsk.RoleId, out var playerInfo))
         {
-            // 2. 逐项按需更新有效字段并同步刷新并发快照
             if (updateAsk.CurrentNodeId > 0)
             {
-                onlinePlayer.CurrentNodeId = updateAsk.CurrentNodeId;
+                playerInfo.CurrentNodeId = updateAsk.CurrentNodeId;
             }
             if (updateAsk.Level > 0)
             {
-                onlinePlayer.Level = updateAsk.Level;
+                playerInfo.Level = updateAsk.Level;
             }
             if (updateAsk.CombatPower > 0)
             {
-                onlinePlayer.CombatPower = updateAsk.CombatPower;
+                playerInfo.CombatPower = updateAsk.CombatPower;
             }
             if (updateAsk.MapId > 0)
             {
-                onlinePlayer.MapId = updateAsk.MapId;
+                playerInfo.MapId = updateAsk.MapId;
             }
             if (updateAsk.LineId > 0)
             {
-                onlinePlayer.LineId = updateAsk.LineId;
+                playerInfo.LineId = updateAsk.LineId;
             }
             if (updateAsk.GuildId >= 0)
             {
-                onlinePlayer.GuildId = updateAsk.GuildId;
+                playerInfo.GuildId = updateAsk.GuildId;
             }
-            _onlineSnapshot[updateAsk.RoleId] = onlinePlayer;
         }
 
-        // 3. 返回确认应答
         return Task.FromResult(new CenterPlayerUpdateAnswer { Ok = true });
     }
 
     /*
-    功能：（Center.CenterPlayerMgrActor 邮箱内）校验来源节点匹配后清理玩家在线路由与并发快照，防止切服乱序误删。
-    */
-    public Task<CenterPlayerOfflineAnswer> HandlePlayerOfflineAsync(CenterPlayerMgrActor actor, CenterPlayerOfflineAsk offlineAsk)
+     功能：（CenterRpcImpl -> CenterPlayerMgrManager）校验来源节点匹配后将角色置为离线（Online=false），保留其最新摘要缓存供离线查询。
+     */
+    public Task<CenterPlayerOfflineAnswer> HandlePlayerOfflineAsync(CenterPlayerOfflineAsk offlineAsk)
     {
-        // 1. 获取在线路由 Actor 状态并检查角色当前在线记录
-        var state = actor.StateOrInsert(() => new CenterPlayerMgrActorState());
-        if (state.OnlinePlayers.TryGetValue(offlineAsk.RoleId, out var onlinePlayer))
+        if (_players.TryGetValue(offlineAsk.RoleId, out var playerInfo)
+            && playerInfo.Online
+            && (offlineAsk.FromNodeId <= 0 || playerInfo.CurrentNodeId == offlineAsk.FromNodeId))
         {
-            // 2. 仅当未指定来源节点或来源节点与当前所在节点一致时执行清理，避免旧节点延迟下线覆盖新节点路由
-            if (offlineAsk.FromNodeId <= 0 || onlinePlayer.CurrentNodeId == offlineAsk.FromNodeId)
-            {
-                state.OnlinePlayers.Remove(offlineAsk.RoleId);
-                _onlineSnapshot.TryRemove(offlineAsk.RoleId, out _);
-            }
+            playerInfo.Online = false;
+            playerInfo.CurrentNodeId = 0;
         }
 
-        // 3. 返回下线确认应答
         return Task.FromResult(new CenterPlayerOfflineAnswer { Ok = true });
     }
 
     /*
-    功能：（Center.CenterPlayerMgrActor 邮箱内）查询指定角色当前是否在线及其所在节点、公会、队伍与基础展示信息。
-    */
-    public Task<CenterQueryOnlineRoleAnswer> HandleQueryOnlineAsync(CenterPlayerMgrActor actor, CenterQueryOnlineRoleAsk queryAsk)
+     功能：（CenterRpcImpl -> CenterPlayerMgrManager）查询指定角色当前是否在线及其所在节点、公会、队伍与基础展示信息。
+     */
+    public Task<CenterQueryOnlineRoleAnswer> HandleQueryOnlineAsync(CenterQueryOnlineRoleAsk queryAsk)
     {
-        // 1. 获取在线路由 Actor 状态并尝试读取目标角色记录
-        var state = actor.StateOrInsert(() => new CenterPlayerMgrActorState());
-        if (!state.OnlinePlayers.TryGetValue(queryAsk.RoleId, out var onlinePlayer))
+        if (!_players.TryGetValue(queryAsk.RoleId, out var playerInfo) || !playerInfo.Online)
         {
             return Task.FromResult(new CenterQueryOnlineRoleAnswer { Online = false });
         }
 
-        // 2. 组装在线角色路由与属性信息返回
         return Task.FromResult(new CenterQueryOnlineRoleAnswer
         {
             Online = true,
-            SectorId = onlinePlayer.SectorId,
-            CurrentNodeId = onlinePlayer.CurrentNodeId,
-            Name = onlinePlayer.Name,
-            Profession = onlinePlayer.Profession,
-            Level = onlinePlayer.Level,
-            CombatPower = onlinePlayer.CombatPower,
-            GuildId = onlinePlayer.GuildId,
-            TeamId = onlinePlayer.TeamId
+            SectorId = playerInfo.SectorId,
+            CurrentNodeId = playerInfo.CurrentNodeId,
+            Name = playerInfo.Name,
+            Profession = playerInfo.Profession,
+            Level = playerInfo.Level,
+            CombatPower = playerInfo.CombatPower,
+            GuildId = playerInfo.GuildId,
+            TeamId = playerInfo.TeamId
         });
     }
 
     /*
-    功能：（Center 并发只读上下文）从线程安全在线快照字典中读取指定角色的在线信息。
-    */
-    public CenterOnlinePlayer? TryGetOnlineSnapshot(long roleId)
+     功能：（Center 各业务领域 -> CenterPlayerMgrManager）获取单个角色摘要信息：优先命中内存并发字典，未命中则从 MongoDB 拉取并存入字典缓存。
+     */
+    public async Task<CenterPlayerInfo?> GetPlayerInfoAsync(long roleId)
     {
-        return _onlineSnapshot.TryGetValue(roleId, out var onlinePlayer) ? onlinePlayer : null;
+        if (roleId <= 0L)
+        {
+            return null;
+        }
+
+        if (_players.TryGetValue(roleId, out var cachedPlayer))
+        {
+            return cachedPlayer;
+        }
+
+        var dbRole = await GameDb.Global.DbRole.FindByIdAsync(roleId);
+        if (dbRole is null || dbRole.Deleted)
+        {
+            return null;
+        }
+
+        var loadedPlayer = BuildOfflinePlayerInfo(dbRole);
+        return _players.GetOrAdd(roleId, loadedPlayer);
     }
 
     /*
-    功能：（Center 并发只读上下文）拷贝返回当前全服在线玩家快照列表。
-    */
-    public List<CenterOnlinePlayer> GetAllOnlineSnapshots()
+     功能：（Center 好友/公会/组队等领域 -> CenterPlayerMgrManager）批量获取多个角色摘要信息：已缓存角色直读内存，缺失角色单次批量查库并写入字典缓存。
+     */
+    public async Task<Dictionary<long, CenterPlayerInfo>> GetPlayerInfosAsync(IEnumerable<long> roleIds)
     {
-        return _onlineSnapshot.Values.ToList();
+        var resultMap = new Dictionary<long, CenterPlayerInfo>();
+        var missingRoleIds = new HashSet<long>();
+
+        foreach (var roleId in roleIds)
+        {
+            if (roleId <= 0L || resultMap.ContainsKey(roleId))
+            {
+                continue;
+            }
+
+            if (_players.TryGetValue(roleId, out var cachedPlayer))
+            {
+                resultMap[roleId] = cachedPlayer;
+            }
+            else
+            {
+                missingRoleIds.Add(roleId);
+            }
+        }
+
+        if (missingRoleIds.Count == 0)
+        {
+            return resultMap;
+        }
+
+        var filterDefinition = Builders<DbRole>.Filter.And(
+            Builders<DbRole>.Filter.In(dbRole => dbRole.RoleId, missingRoleIds),
+            Builders<DbRole>.Filter.Eq(dbRole => dbRole.Deleted, false));
+        var loadedRoles = await GameDb.Global.DbRole.Raw.Find(filterDefinition).ToListAsync();
+        foreach (var dbRole in loadedRoles)
+        {
+            var playerInfo = _players.GetOrAdd(dbRole.RoleId, _ => BuildOfflinePlayerInfo(dbRole));
+            resultMap[dbRole.RoleId] = playerInfo;
+        }
+
+        return resultMap;
     }
 
     /*
-    功能：（Center.TeamMgrActor -> CenterPlayerMgrManager）更新在线快照中指定角色的跨服队伍 ID 绑定。
-    */
+     功能：（Center 并发只读上下文）查询指定角色的实时在线快照（离线时返回 null）。
+     */
+    public CenterPlayerInfo? TryGetOnlineSnapshot(long roleId)
+    {
+        return _players.TryGetValue(roleId, out var playerInfo) && playerInfo.Online ? playerInfo : null;
+    }
+
+    /*
+     功能：（Center 并发只读上下文）拷贝返回当前全服所有在线玩家快照列表。
+     */
+    public List<CenterPlayerInfo> GetAllOnlineSnapshots()
+    {
+        return _players.Values.Where(playerInfo => playerInfo.Online).ToList();
+    }
+
+    /*
+     功能：（Center.TeamMgrActor -> CenterPlayerMgrManager）更新指定角色的跨服队伍 ID 绑定。
+     */
     public void UpdateTeamBinding(long roleId, long teamId)
     {
-        if (_onlineSnapshot.TryGetValue(roleId, out var onlinePlayer))
+        if (_players.TryGetValue(roleId, out var playerInfo))
         {
-            onlinePlayer.TeamId = teamId;
+            playerInfo.TeamId = teamId;
         }
     }
 
     /*
-    功能：（Center.GuildMgrActor -> CenterPlayerMgrManager）更新在线快照中指定角色的公会 ID 绑定。
-    */
+     功能：（Center.GuildMgrActor -> CenterPlayerMgrManager）更新指定角色的公会 ID 绑定。
+     */
     public void UpdateGuildBinding(long roleId, long guildId)
     {
-        if (_onlineSnapshot.TryGetValue(roleId, out var onlinePlayer))
+        if (_players.TryGetValue(roleId, out var playerInfo))
         {
-            onlinePlayer.GuildId = guildId;
+            playerInfo.GuildId = guildId;
         }
     }
 
     /*
-    功能：（Center 各领域 -> CenterPlayerMgrManager -> 目标 Game）查找角色当前所在 Game 节点并异步投递定向下行推送。
-    */
+     功能：（Center 各领域 -> CenterPlayerMgrManager -> 目标 Game）查找在线角色所在 Game 节点并异步投递定向下行推送。
+     */
     public void PushToRole(long roleId, IMessage pushMessage)
     {
-        // 1. 查询在线快照，角色离线或节点号无效时直接忽略
-        if (!_onlineSnapshot.TryGetValue(roleId, out var onlinePlayer) || onlinePlayer.CurrentNodeId <= 0)
+        if (!_players.TryGetValue(roleId, out var playerInfo) || !playerInfo.Online || playerInfo.CurrentNodeId <= 0)
         {
             return;
         }
 
-        // 2. 解析协议号与序列化载荷，异步单向投递至角色当前所在的 Game 节点
         var msgId = (int)ClientMessageRegistry.ResolveMsgId(pushMessage);
         var bodyBytes = ByteString.CopyFrom(pushMessage.ToByteArray());
-        var targetNodeId = onlinePlayer.CurrentNodeId;
+        var targetNodeId = playerInfo.CurrentNodeId;
         _cluster.PostGame(targetNodeId, (gameRpcClient, callOptions) =>
             gameRpcClient.PushToPlayerAsync(new GamePushToPlayerAsk
             {
@@ -204,15 +270,13 @@ public sealed class CenterPlayerMgrManager
     }
 
     /*
-    功能：（Center 各领域 -> CenterPlayerMgrManager -> 全部 Game）向全部在线 Game 节点广播指定区服或全服下行消息。
-    */
+     功能：（Center 各领域 -> CenterPlayerMgrManager -> 全部 Game）向全部在线 Game 节点广播指定区服或全服下行消息。
+     */
     public void BroadcastOnline(int sectorId, IMessage pushMessage)
     {
-        // 1. 解析下行消息协议号并序列化 Protobuf 载荷
         var msgId = (int)ClientMessageRegistry.ResolveMsgId(pushMessage);
         var bodyBytes = ByteString.CopyFrom(pushMessage.ToByteArray());
 
-        // 2. 通过 Cluster 广播给集群内全部在线 Game 节点
         _cluster.PostAllGame((gameRpcClient, callOptions) =>
             gameRpcClient.BroadcastOnlineAsync(new GameBroadcastOnlineAsk
             {
@@ -220,5 +284,26 @@ public sealed class CenterPlayerMgrManager
                 MsgId = msgId,
                 Body = bodyBytes
             }, callOptions));
+    }
+
+    /*
+     功能：（CenterPlayerMgrManager 内部转换）从角色持久化文档构造离线状态（Online=false）的玩家摘要缓存条目。
+     */
+    private static CenterPlayerInfo BuildOfflinePlayerInfo(DbRole dbRole)
+    {
+        return new CenterPlayerInfo
+        {
+            AccountId = dbRole.AccountId,
+            RoleId = dbRole.RoleId,
+            SectorId = dbRole.SectorId,
+            CurrentNodeId = 0,
+            Name = dbRole.Name,
+            Profession = dbRole.Profession,
+            Level = dbRole.Level,
+            CombatPower = dbRole.CombatPower,
+            MapId = dbRole.MapId,
+            GuildId = dbRole.GuildId,
+            Online = false
+        };
     }
 }

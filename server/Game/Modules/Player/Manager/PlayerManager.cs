@@ -66,6 +66,21 @@ public sealed class PlayerManager
     }
 
     /*
+     功能：（Game.PlayerActor 邮箱内）获取或初始化 PlayerActor 内存状态。
+     */
+    private static PlayerActorState EnsurePlayerState(PlayerActor playerActor)
+    {
+        if (playerActor.State is { } existingState)
+        {
+            return existingState;
+        }
+
+        var playerState = new PlayerActorState();
+        playerActor.SetState(playerState);
+        return playerState;
+    }
+
+    /*
      功能：（Game.AccountActor -> Game.PlayerActor -> Game.SessionActor / Center）从共享单 MongoDB 加载角色主档，校正安全出生点、重算基础属性、触发跨天与登录事件、下发登录全量视图并上报 Center 在线路由。
      */
     public async Task<PlayerEnterGameAnswer> HandleEnterGameAsync(PlayerActor playerActor, PlayerEnterGameAsk enterAsk)
@@ -105,7 +120,7 @@ public sealed class PlayerManager
         dbRole.UpdatedAt = DateTime.UtcNow;
 
         // 3. 初始化 PlayerActor 内存状态、重算基础属性快照并登记本地在线索引
-        var state = playerActor.StateOrInsert(() => new PlayerActorState());
+        var state = EnsurePlayerState(playerActor);
         state.AccountId = enterAsk.AccountId;
         state.LoginName = enterAsk.LoginName;
         state.SessionId = enterAsk.SessionId;

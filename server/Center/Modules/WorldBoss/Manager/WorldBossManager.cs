@@ -20,25 +20,24 @@ public sealed class WorldBossManager
     [Inject] private CenterPlayerMgrService _playerMgrService = null!;
 
     /*
-    功能：（Center.WorldBossActor 邮箱内）首次访问时从 MongoDB 懒加载全部世界 Boss 状态与复活排期至 Actor 内存态。
+    功能：（Center.WorldBossActor 邮箱内）获取或初始化世界 Boss 状态：未初始化时从 MongoDB 加载复活排期并写入 Actor State。
     */
-    private static async Task EnsureLoadedAsync(WorldBossActorState state)
+    private static async Task<WorldBossActorState> EnsureWorldBossStateAsync(WorldBossActor worldBossActor)
     {
-        // 1. 已加载则直接返回，避免重复读库
-        if (state.LoadedFromDb)
+        if (worldBossActor.State is { } existingState)
         {
-            return;
+            return existingState;
         }
 
-        // 2. 全量拉取世界 Boss 状态文档并写入内存字典
+        var worldBossState = new WorldBossActorState();
         var docs = await GameDb.Global.DbWorldBoss.Raw.Find(Builders<DbWorldBoss>.Filter.Empty).ToListAsync();
         foreach (var doc in docs)
         {
-            state.BossStates[doc.BossKey] = doc;
+            worldBossState.BossStates[doc.BossKey] = doc;
         }
 
-        // 3. 标记状态表已初始化完成
-        state.LoadedFromDb = true;
+        worldBossActor.SetState(worldBossState);
+        return worldBossState;
     }
 
     /*
@@ -47,8 +46,7 @@ public sealed class WorldBossManager
     public async Task<CenterWorldBossListAnswer> HandleWorldBossListAsync(WorldBossActor actor, CenterWorldBossListAsk listAsk)
     {
         // 1. 获取并懒加载 WorldBossActor 内存态
-        var state = actor.StateOrInsert(() => new WorldBossActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureWorldBossStateAsync(actor);
 
         // 2. 遍历配置表中所有世界 Boss（DungeonType == 6），结合跨服/本服维度键计算实时存活态
         var nowMillis = GameClock.Global.NowMillis;
@@ -88,8 +86,7 @@ public sealed class WorldBossManager
     public async Task<CenterWorldBossReportKilledAnswer> HandleWorldBossReportKilledAsync(WorldBossActor actor, CenterWorldBossReportKilledAsk reportAsk)
     {
         // 1. 获取并懒加载 WorldBossActor 内存态
-        var state = actor.StateOrInsert(() => new WorldBossActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureWorldBossStateAsync(actor);
 
         // 2. 构造世界 Boss 击杀状态与 120 秒后的下次复活排期，更新内存态并持久化落库
         var bossId = reportAsk.BossId;

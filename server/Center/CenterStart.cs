@@ -35,8 +35,8 @@ public static class CenterStart
 {
     public static void RegisterBeans(DiContainer diContainer)
     {
-        diContainer.Provide(new CenterPlayerMgrManager());            // 全服在线路由与跨节点推送管理器
-        diContainer.ProvideService(new CenterPlayerMgrService());     // 全服在线路由领域服务
+        diContainer.Provide(new CenterPlayerMgrManager());            // 全服玩家路由与摘要统一并发缓存管理器
+        diContainer.ProvideService(new CenterPlayerMgrService());     // 全服玩家路由与摘要领域服务
         diContainer.Provide(new CrossMapRouteManager());              // 跨服公共图分线与动态副本调度管理器
         diContainer.ProvideService(new CrossMapRouteService());       // 跨服地图分线路由领域服务
         diContainer.Provide(new GuildProtoManager());                 // 公会 Protobuf 协议组装管理器
@@ -60,7 +60,6 @@ public static class CenterStart
         diContainer.Provide(new MailManager());                       // 按 RoleId 分片的邮件内存缓存与异步批量刷盘管理器
         diContainer.ProvideService(new MailService());                // 邮件领域服务
 
-        diContainer.ProvideActorHandler(new CenterPlayerMgrActorHandler()); // CenterPlayerMgrActor 绑定器
         diContainer.ProvideActorHandler(new CrossMapRouteActorHandler());   // CrossMapRouteActor 绑定器
         diContainer.ProvideActorHandler(new GuildMgrActorHandler());        // GuildMgrActor 绑定器
         diContainer.ProvideActorHandler(new AuctionActorHandler());         // AuctionActor 绑定器

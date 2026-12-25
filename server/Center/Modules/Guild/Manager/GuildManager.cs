@@ -1,5 +1,6 @@
 using Center.Modules.Guild.Actor;
 using Center.Modules.Player;
+using Center.Modules.Player.Model;
 using Common.Db;
 using Common.Db.Model;
 using Common.Di;
@@ -25,29 +26,28 @@ public sealed class GuildManager
     [Inject] private RankRedisManager _rankRedisManager = null!;
 
     /*
-    功能：（Center.GuildMgrActor 邮箱内）首次访问时从 MongoDB 懒加载全部公会及其成员归属索引至 Actor 内存态。
+    功能：（Center.GuildMgrActor 邮箱内）获取或初始化全服公会状态：未初始化时从 MongoDB 加载全部公会与成员归属映射并写入 Actor State。
     */
-    private static async Task EnsureLoadedAsync(GuildMgrActorState state)
+    private static async Task<GuildMgrActorState> EnsureGuildStateAsync(GuildMgrActor guildMgrActor)
     {
-        // 1. 已加载则直接返回，避免重复查库
-        if (state.LoadedFromDb)
+        if (guildMgrActor.State is { } existingState)
         {
-            return;
+            return existingState;
         }
 
-        // 2. 全量拉取公会文档并建立公会表与角色归属映射
+        var guildState = new GuildMgrActorState();
         var allGuilds = await GameDb.Global.DbGuild.Raw.Find(Builders<DbGuild>.Filter.Empty).ToListAsync();
         foreach (var dbGuild in allGuilds)
         {
-            state.Guilds[dbGuild.GuildId] = dbGuild;
+            guildState.Guilds[dbGuild.GuildId] = dbGuild;
             foreach (var member in dbGuild.Members)
             {
-                state.RoleGuildMap[member.RoleId] = dbGuild.GuildId;
+                guildState.RoleGuildMap[member.RoleId] = dbGuild.GuildId;
             }
         }
 
-        // 3. 标记公会内存态已加载完成
-        state.LoadedFromDb = true;
+        guildMgrActor.SetState(guildState);
+        return guildState;
     }
 
     /*
@@ -56,31 +56,56 @@ public sealed class GuildManager
     public async Task<CenterGuildListAnswer> HandleGuildListAsync(GuildMgrActor actor, CenterGuildListAsk listAsk)
     {
         // 1. 获取并懒加载 GuildMgrActor 内存态
-        var state = actor.StateOrInsert(() => new GuildMgrActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureGuildStateAsync(actor);
 
-        // 2. 填充请求者当前所属公会详情（若已入会）
+        // 2. 筛选本区服前 50 个公会并批量并发从 RoleCacheActor 获取所有涉及成员的摘要
         var request = listAsk.Req ?? new GuildListReq();
         var keyword = (request.Keyword ?? string.Empty).Trim();
         var response = new GuildListResp { Code = ErrorCode.ErrOk };
 
-        if (state.RoleGuildMap.TryGetValue(listAsk.RoleId, out var myGuildId)
-            && state.Guilds.TryGetValue(myGuildId, out var myGuild))
+        DbGuild? myGuild = null;
+        if (state.RoleGuildMap.TryGetValue(listAsk.RoleId, out var myGuildId))
         {
-            response.MyGuild = BuildDetail(myGuild);
+            state.Guilds.TryGetValue(myGuildId, out myGuild);
         }
 
-        // 3. 过滤本区服公会、按等级与人数倒序取前 50 条摘要并返回
         var sectorGuilds = state.Guilds.Values
             .Where(guild => guild.SectorId == listAsk.SectorId)
             .Where(guild => string.IsNullOrEmpty(keyword) || guild.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(guild => guild.Level)
             .ThenByDescending(guild => guild.Members.Count)
-            .Take(50);
+            .Take(50)
+            .ToList();
+
+        var allRoleIds = new HashSet<long>();
+        if (myGuild is not null)
+        {
+            allRoleIds.Add(myGuild.LeaderRoleId);
+            foreach (var member in myGuild.Members)
+            {
+                allRoleIds.Add(member.RoleId);
+            }
+        }
+        foreach (var dbGuild in sectorGuilds)
+        {
+            allRoleIds.Add(dbGuild.LeaderRoleId);
+            foreach (var member in dbGuild.Members)
+            {
+                allRoleIds.Add(member.RoleId);
+            }
+        }
+
+        var summaryMap = await _playerMgrService.GetPlayerInfosAsync(allRoleIds);
+
+        // 3. 组装本人所属公会详情及本区服前 50 个公会摘要
+        if (myGuild is not null)
+        {
+            response.MyGuild = BuildDetail(myGuild, summaryMap);
+        }
 
         foreach (var dbGuild in sectorGuilds)
         {
-            response.Guilds.Add(BuildSummary(dbGuild));
+            response.Guilds.Add(BuildSummary(dbGuild, summaryMap));
         }
 
         return new CenterGuildListAnswer { Ok = true, ErrorCode = (int)ErrorCode.ErrOk, Resp = response };
@@ -92,8 +117,7 @@ public sealed class GuildManager
     public async Task<CenterGuildCreateAnswer> HandleGuildCreateAsync(GuildMgrActor actor, CenterGuildCreateAsk createAsk)
     {
         // 1. 获取并懒加载 GuildMgrActor 内存态
-        var state = actor.StateOrInsert(() => new GuildMgrActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureGuildStateAsync(actor);
 
         // 2. 校验角色未入会、公会名长度合法且在本区服未重名
         if (state.RoleGuildMap.ContainsKey(createAsk.RoleId))
@@ -133,10 +157,6 @@ public sealed class GuildManager
         dbGuild.Members.Add(new GuildMemberDoc
         {
             RoleId = createAsk.RoleId,
-            Name = createAsk.RoleName,
-            Profession = createAsk.Profession,
-            Level = createAsk.Level,
-            CombatPower = createAsk.CombatPower,
             Position = 4,
             JoinedAt = nowMillis
         });
@@ -146,7 +166,8 @@ public sealed class GuildManager
         state.RoleGuildMap[createAsk.RoleId] = guildId;
         await GameDb.Global.DbGuild.InsertAsync(dbGuild);
         _playerMgrService.UpdateGuildBinding(createAsk.RoleId, guildId);
-        await UpdateGuildRankAsync(dbGuild);
+        var summaryMap = await LoadGuildMemberSummariesAsync(dbGuild);
+        await UpdateGuildRankAsync(dbGuild, summaryMap);
 
         return new CenterGuildCreateAnswer
         {
@@ -154,7 +175,7 @@ public sealed class GuildManager
             ErrorCode = (int)ErrorCode.ErrOk,
             GuildId = guildId,
             GuildName = guildName,
-            Resp = new GuildCreateResp { Code = ErrorCode.ErrOk, Guild = BuildDetail(dbGuild) }
+            Resp = new GuildCreateResp { Code = ErrorCode.ErrOk, Guild = BuildDetail(dbGuild, summaryMap) }
         };
     }
 
@@ -164,8 +185,7 @@ public sealed class GuildManager
     public async Task<CenterGuildJoinAnswer> HandleGuildJoinAsync(GuildMgrActor actor, CenterGuildJoinAsk joinAsk)
     {
         // 1. 获取并懒加载 GuildMgrActor 内存态
-        var state = actor.StateOrInsert(() => new GuildMgrActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureGuildStateAsync(actor);
 
         // 2. 校验角色未入会、目标公会存在且同区服、成员数未满上限
         if (state.RoleGuildMap.ContainsKey(joinAsk.RoleId))
@@ -187,10 +207,6 @@ public sealed class GuildManager
         dbGuild.Members.Add(new GuildMemberDoc
         {
             RoleId = joinAsk.RoleId,
-            Name = joinAsk.RoleName,
-            Profession = joinAsk.Profession,
-            Level = joinAsk.Level,
-            CombatPower = joinAsk.CombatPower,
             Position = 1,
             JoinedAt = GameClock.Global.NowMillis
         });
@@ -199,8 +215,9 @@ public sealed class GuildManager
 
         // 4. 持久化落库、更新公会战力榜、广播成员变更并返回应答
         await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
-        await UpdateGuildRankAsync(dbGuild);
-        BroadcastGuildUpdate(dbGuild);
+        var summaryMap = await LoadGuildMemberSummariesAsync(dbGuild);
+        await UpdateGuildRankAsync(dbGuild, summaryMap);
+        BroadcastGuildUpdate(dbGuild, summaryMap);
 
         return new CenterGuildJoinAnswer
         {
@@ -208,7 +225,7 @@ public sealed class GuildManager
             ErrorCode = (int)ErrorCode.ErrOk,
             GuildId = dbGuild.GuildId,
             GuildName = dbGuild.Name,
-            Resp = new GuildJoinResp { Code = ErrorCode.ErrOk, Guild = BuildDetail(dbGuild), PendingApproval = false }
+            Resp = new GuildJoinResp { Code = ErrorCode.ErrOk, Guild = BuildDetail(dbGuild, summaryMap), PendingApproval = false }
         };
     }
 
@@ -218,8 +235,7 @@ public sealed class GuildManager
     public async Task<CenterGuildLeaveAnswer> HandleGuildLeaveAsync(GuildMgrActor actor, CenterGuildLeaveAsk leaveAsk)
     {
         // 1. 获取并懒加载 GuildMgrActor 内存态，校验请求者当前已入会
-        var state = actor.StateOrInsert(() => new GuildMgrActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureGuildStateAsync(actor);
 
         if (!state.RoleGuildMap.TryGetValue(leaveAsk.RoleId, out var guildId)
             || !state.Guilds.TryGetValue(guildId, out var dbGuild))
@@ -253,13 +269,15 @@ public sealed class GuildManager
             var nextLeader = dbGuild.Members.OrderByDescending(member => member.Position).ThenBy(member => member.JoinedAt).First();
             nextLeader.Position = 4;
             dbGuild.LeaderRoleId = nextLeader.RoleId;
-            dbGuild.LeaderName = nextLeader.Name;
+            var nextLeaderSummary = await _playerMgrService.GetPlayerInfoAsync(nextLeader.RoleId);
+            dbGuild.LeaderName = nextLeaderSummary?.Name ?? $"角色{nextLeader.RoleId}";
         }
 
         // 4. 持久化落库、更新公会榜、广播最新公会详情并返回
         await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
-        await UpdateGuildRankAsync(dbGuild);
-        BroadcastGuildUpdate(dbGuild);
+        var summaryMap = await LoadGuildMemberSummariesAsync(dbGuild);
+        await UpdateGuildRankAsync(dbGuild, summaryMap);
+        BroadcastGuildUpdate(dbGuild, summaryMap);
         return new CenterGuildLeaveAnswer { Ok = true, ErrorCode = (int)ErrorCode.ErrOk, Resp = new GuildLeaveResp { Code = ErrorCode.ErrOk } };
     }
 
@@ -269,8 +287,7 @@ public sealed class GuildManager
     public async Task<CenterGuildManageAnswer> HandleGuildManageAsync(GuildMgrActor actor, CenterGuildManageAsk manageAsk)
     {
         // 1. 获取并懒加载 GuildMgrActor 内存态，校验已入会及操作者具备副会长及以上权限
-        var state = actor.StateOrInsert(() => new GuildMgrActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureGuildStateAsync(actor);
 
         if (!state.RoleGuildMap.TryGetValue(manageAsk.RoleId, out var guildId)
             || !state.Guilds.TryGetValue(guildId, out var dbGuild))
@@ -321,7 +338,8 @@ public sealed class GuildManager
                 operatorMember.Position = 1;
                 successor.Position = 4;
                 dbGuild.LeaderRoleId = successor.RoleId;
-                dbGuild.LeaderName = successor.Name;
+                var successorSummary = await _playerMgrService.GetPlayerInfoAsync(successor.RoleId);
+                dbGuild.LeaderName = successorSummary?.Name ?? $"角色{successor.RoleId}";
                 break;
             default:
                 return new CenterGuildManageAnswer { Ok = false, ErrorCode = (int)ErrorCode.ErrInvalidParam, Message = "不支持的公会管理操作" };
@@ -329,12 +347,13 @@ public sealed class GuildManager
 
         // 3. 持久化公会变更、全员广播并返回最新详情
         await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
-        BroadcastGuildUpdate(dbGuild);
+        var summaryMap = await LoadGuildMemberSummariesAsync(dbGuild);
+        BroadcastGuildUpdate(dbGuild, summaryMap);
         return new CenterGuildManageAnswer
         {
             Ok = true,
             ErrorCode = (int)ErrorCode.ErrOk,
-            Resp = new GuildManageResp { Code = ErrorCode.ErrOk, Guild = BuildDetail(dbGuild) }
+            Resp = new GuildManageResp { Code = ErrorCode.ErrOk, Guild = BuildDetail(dbGuild, summaryMap) }
         };
     }
 
@@ -344,8 +363,7 @@ public sealed class GuildManager
     public async Task<CenterGuildDonateAnswer> HandleGuildDonateAsync(GuildMgrActor actor, CenterGuildDonateAsk donateAsk)
     {
         // 1. 获取并懒加载 GuildMgrActor 内存态，校验角色已入会
-        var state = actor.StateOrInsert(() => new GuildMgrActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureGuildStateAsync(actor);
 
         if (!state.RoleGuildMap.TryGetValue(donateAsk.RoleId, out var guildId)
             || !state.Guilds.TryGetValue(guildId, out var dbGuild))
@@ -373,8 +391,9 @@ public sealed class GuildManager
 
         // 3. 持久化落库、更新公会榜、广播变更并返回捐献收益
         await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
-        await UpdateGuildRankAsync(dbGuild);
-        BroadcastGuildUpdate(dbGuild);
+        var summaryMap = await LoadGuildMemberSummariesAsync(dbGuild);
+        await UpdateGuildRankAsync(dbGuild, summaryMap);
+        BroadcastGuildUpdate(dbGuild, summaryMap);
 
         return new CenterGuildDonateAnswer
         {
@@ -397,8 +416,7 @@ public sealed class GuildManager
     public async Task<CenterGuildTechUpgradeAnswer> HandleGuildTechUpgradeAsync(GuildMgrActor actor, CenterGuildTechUpgradeAsk techAsk)
     {
         // 1. 获取并懒加载 GuildMgrActor 内存态，校验角色已入会
-        var state = actor.StateOrInsert(() => new GuildMgrActorState());
-        await EnsureLoadedAsync(state);
+        var state = await EnsureGuildStateAsync(actor);
 
         if (!state.RoleGuildMap.TryGetValue(techAsk.RoleId, out var guildId)
             || !state.Guilds.TryGetValue(guildId, out var dbGuild))
@@ -425,7 +443,8 @@ public sealed class GuildManager
         var nextLevel = currentLevel + 1;
         dbGuild.Techs[techKey] = nextLevel;
         await GameDb.Global.DbGuild.ReplaceAsync(dbGuild);
-        BroadcastGuildUpdate(dbGuild);
+        var summaryMap = await LoadGuildMemberSummariesAsync(dbGuild);
+        BroadcastGuildUpdate(dbGuild, summaryMap);
 
         return new CenterGuildTechUpgradeAnswer
         {
@@ -436,10 +455,40 @@ public sealed class GuildManager
     }
 
     /*
-    功能：（Center.GuildMgrActor 邮箱内）将公会持久化文档组装为公会列表摘要 GuildSummary。
+    功能：（Center.GuildMgrActor 邮箱内）并发向各 RoleCacheActor 拉取当前公会全部成员及会长的摘要映射。
     */
-    private GuildSummary BuildSummary(DbGuild dbGuild)
+    private Task<Dictionary<long, CenterPlayerInfo>> LoadGuildMemberSummariesAsync(DbGuild dbGuild)
     {
+        var memberRoleIds = new List<long>(dbGuild.Members.Count + 1) { dbGuild.LeaderRoleId };
+        foreach (var member in dbGuild.Members)
+        {
+            memberRoleIds.Add(member.RoleId);
+        }
+        return _playerMgrService.GetPlayerInfosAsync(memberRoleIds);
+    }
+
+    /*
+    功能：（Center.GuildMgrActor 邮箱内）依据统一玩家摘要实时统计公会总战力。
+    */
+    private static long CalculateGuildTotalPower(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
+    {
+        var totalPower = 0L;
+        foreach (var member in dbGuild.Members)
+        {
+            if (summaryMap.TryGetValue(member.RoleId, out var playerInfo))
+            {
+                totalPower += playerInfo.CombatPower;
+            }
+        }
+        return totalPower;
+    }
+
+    /*
+    功能：（Center.GuildMgrActor 邮箱内）将公会持久化文档与实时摘要组装为公会列表摘要 GuildSummary。
+    */
+    private static GuildSummary BuildSummary(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
+    {
+        summaryMap.TryGetValue(dbGuild.LeaderRoleId, out var leaderInfo);
         return new GuildSummary
         {
             GuildId = dbGuild.GuildId,
@@ -448,29 +497,29 @@ public sealed class GuildManager
             Level = dbGuild.Level,
             MemberCount = dbGuild.Members.Count,
             MaxMembers = 20 + dbGuild.Level * 5,
-            LeaderName = dbGuild.LeaderName,
+            LeaderName = leaderInfo?.Name ?? dbGuild.LeaderName,
             Notice = dbGuild.Notice,
-            TotalPower = dbGuild.Members.Sum(member => member.CombatPower)
+            TotalPower = CalculateGuildTotalPower(dbGuild, summaryMap)
         };
     }
 
     /*
-    功能：（Center.GuildMgrActor 邮箱内）结合在线快照组装包含成员在线态与科技等级的完整 GuildDetail。
+    功能：（Center.GuildMgrActor 邮箱内）结合统一玩家摘要（含在线态）组装包含科技等级的完整 GuildDetail。
     */
-    private GuildDetail BuildDetail(DbGuild dbGuild)
+    private GuildDetail BuildDetail(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
     {
         // 1. 填充公会基础摘要与资金余额
         var detail = new GuildDetail
         {
-            Summary = BuildSummary(dbGuild),
+            Summary = BuildSummary(dbGuild, summaryMap),
             Fund = dbGuild.Fund
         };
 
-        // 2. 遍历公会成员并结合 CenterPlayerMgr 在线快照组装成员列表
+        // 2. 遍历公会成员并基于统一玩家摘要组装成员列表
         foreach (var member in dbGuild.Members)
         {
-            var isOnline = _playerMgrService.TryGetOnlineSnapshot(member.RoleId) is not null;
-            detail.Members.Add(_guildProtoManager.BuildGuildMemberEntry(member, isOnline));
+            summaryMap.TryGetValue(member.RoleId, out var playerInfo);
+            detail.Members.Add(_guildProtoManager.BuildGuildMemberEntry(member, playerInfo));
         }
 
         // 3. 遍历公会科技字典组装科技键值对列表
@@ -487,10 +536,10 @@ public sealed class GuildManager
     /*
     功能：（Center.GuildMgrActor 邮箱内 -> Center.CenterPlayerMgrService）向公会全体在线成员定向广播最新 GuildUpdatePush。
     */
-    private void BroadcastGuildUpdate(DbGuild dbGuild)
+    private void BroadcastGuildUpdate(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
     {
         // 1. 组装公会全量详情推送消息
-        var push = new GuildUpdatePush { Guild = BuildDetail(dbGuild) };
+        var push = new GuildUpdatePush { Guild = BuildDetail(dbGuild, summaryMap) };
 
         // 2. 逐个成员通过在线路由服务推送更新
         foreach (var member in dbGuild.Members)
@@ -502,7 +551,7 @@ public sealed class GuildManager
     /*
     功能：（Center.GuildMgrActor 邮箱内 -> Redis 排行榜）按公会总战力刷新本区服公会排行榜分数与展示元数据。
     */
-    private async Task UpdateGuildRankAsync(DbGuild dbGuild)
+    private async Task UpdateGuildRankAsync(DbGuild dbGuild, Dictionary<long, CenterPlayerInfo> summaryMap)
     {
         // 1. 读取公会排行榜配置，未配置则跳过
         var rankConfig = _rankConfigModule.GetById((int)RankType.Guild);
@@ -513,7 +562,7 @@ public sealed class GuildManager
 
         // 2. 计算公会总战力并写入 Redis ZSet 分数与元数据哈希
         var redisKey = _rankConfigModule.ResolveRedisKey(rankConfig, dbGuild.SectorId);
-        var totalPower = Math.Max(1L, dbGuild.Members.Sum(member => member.CombatPower));
+        var totalPower = Math.Max(1L, CalculateGuildTotalPower(dbGuild, summaryMap));
         await _rankRedisManager.UpdateRankScoreAsync(redisKey, dbGuild.GuildId, totalPower);
         await _rankRedisManager.UpdateMetaAsync(new RankPlayerMeta
         {

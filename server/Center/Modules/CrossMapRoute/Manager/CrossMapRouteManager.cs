@@ -109,6 +109,21 @@ public sealed class CrossMapRouteManager
     }
 
     /*
+    功能：（Center.CrossMapRouteActor 邮箱内）获取或初始化跨服地图路由状态。
+    */
+    private static CrossMapRouteActorState EnsureRouteState(CrossMapRouteActor routeActor)
+    {
+        if (routeActor.State is { } existingState)
+        {
+            return existingState;
+        }
+
+        var routeState = new CrossMapRouteActorState();
+        routeActor.SetState(routeState);
+        return routeState;
+    }
+
+    /*
     功能：（Center.CrossMapRouteActor 邮箱内）从活跃动态副本索引中移除已关闭的跨服副本实例。
     */
     public Task<CenterMapClosedAnswer> HandleDynamicMapClosedAsync(
@@ -116,7 +131,7 @@ public sealed class CrossMapRouteManager
         CenterMapClosedAsk closedAsk)
     {
         // 1. 获取 CrossMapRouteActor 状态并移除已关闭的动态副本实例 ID
-        var state = actor.StateOrInsert(() => new CrossMapRouteActorState());
+        var state = EnsureRouteState(actor);
         state.ActiveDynamicMaps.Remove(closedAsk.MapInstanceId);
 
         // 2. 返回确认应答

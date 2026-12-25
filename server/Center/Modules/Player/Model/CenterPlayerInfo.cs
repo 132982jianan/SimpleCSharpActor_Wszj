@@ -1,7 +1,7 @@
 namespace Center.Modules.Player.Model;
 
-/// <summary>Center 维护的全服在线玩家路由快照（区分归属 SectorId 与当前所在 CurrentNodeId）</summary>
-public sealed class CenterOnlinePlayer
+/// <summary>Center 统一玩家路由与摘要缓存模型（在线与离线角色均缓存于 ConcurrentDictionary，通过 Online 区分在线状态）</summary>
+public sealed class CenterPlayerInfo
 {
     public string AccountId { get; set; } = string.Empty;
     public long RoleId { get; set; }
@@ -15,4 +15,5 @@ public sealed class CenterOnlinePlayer
     public int LineId { get; set; }
     public long GuildId { get; set; }
     public long TeamId { get; set; }
+    public bool Online { get; set; }
 }

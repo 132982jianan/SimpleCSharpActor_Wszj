@@ -32,7 +32,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
 
     // ==================== 在线路由索引 ====================
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrActor）受理玩家上线路由注册 gRPC 请求，委托 CenterPlayerMgrService 投递 CenterPlayerMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrService）受理玩家上线路由注册 gRPC 请求，并发写入在线路由表。
     */
     public override Task<CenterPlayerOnlineAnswer> PlayerOnline(CenterPlayerOnlineAsk request, ServerCallContext context)
     {
@@ -40,7 +40,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrActor）受理玩家在线状态增量更新 gRPC 请求，委托 CenterPlayerMgrService 投递 CenterPlayerMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrService）受理玩家在线状态增量更新 gRPC 请求，并发更新在线路由表。
     */
     public override Task<CenterPlayerUpdateAnswer> PlayerUpdate(CenterPlayerUpdateAsk request, ServerCallContext context)
     {
@@ -48,7 +48,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrActor）受理玩家下线路由注销 gRPC 请求，委托 CenterPlayerMgrService 投递 CenterPlayerMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrService）受理玩家下线路由注销 gRPC 请求，置为离线并保留摘要缓存。
     */
     public override Task<CenterPlayerOfflineAnswer> PlayerOffline(CenterPlayerOfflineAsk request, ServerCallContext context)
     {
@@ -56,7 +56,7 @@ public sealed class CenterRpcImpl : CenterRpcService.CenterRpcServiceBase
     }
 
     /*
-    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrActor）受理在线角色路由查询 gRPC 请求，委托 CenterPlayerMgrService 投递 CenterPlayerMgrActor。
+    功能：（Game.PlayerActor -> CenterRpcImpl -> Center.CenterPlayerMgrService）受理在线角色路由查询 gRPC 请求，直接从并发在线路由表查询。
     */
     public override Task<CenterQueryOnlineRoleAnswer> QueryOnlineRole(CenterQueryOnlineRoleAsk request, ServerCallContext context)
     {

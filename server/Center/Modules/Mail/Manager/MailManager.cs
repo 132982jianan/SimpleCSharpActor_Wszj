@@ -26,27 +26,26 @@ public sealed class MailManager
     [Inject] private MailProtoManager _mailProtoManager = null!;
 
     /*
-     功能：（Center.MailActor 邮箱内）首次读箱时从 MongoDB 按 RoleId 懒加载未过期邮件至内存态，后续查询零查库。
+     功能：（Center.MailActor 邮箱内）获取或初始化当前角色邮箱状态：未初始化时从 MongoDB 加载未过期邮件并写入 Actor State。
      */
-    private static async Task EnsureLoadedAsync(long receiverRoleId, MailActorState mailState, long nowMillis)
+    private static async Task<MailActorState> EnsureMailStateAsync(MailActor mailActor, long nowMillis)
     {
-        if (mailState.LoadedFromDb)
+        if (mailActor.State is { } existingState)
         {
-            return;
+            return existingState;
         }
 
+        var mailState = new MailActorState();
         var persistedMails = await GameDb.Global.DbMail.Raw
-            .Find(dbMail => dbMail.ReceiverRoleId == receiverRoleId && dbMail.ExpireAt > nowMillis)
+            .Find(dbMail => dbMail.ReceiverRoleId == mailActor.Id.RoleId && dbMail.ExpireAt > nowMillis)
             .ToListAsync();
         foreach (var persistedMail in persistedMails)
         {
-            if (!mailState.Mails.ContainsKey(persistedMail.MailId))
-            {
-                mailState.Mails[persistedMail.MailId] = persistedMail;
-            }
+            mailState.Mails[persistedMail.MailId] = persistedMail;
         }
 
-        mailState.LoadedFromDb = true;
+        mailActor.SetState(mailState);
+        return mailState;
     }
 
     /*
@@ -83,10 +82,9 @@ public sealed class MailManager
      */
     public async Task<CenterMailListAnswer> HandleMailListAsync(MailActor mailActor, CenterMailListAsk mailListAsk)
     {
-        // 1. 获取并懒加载当前角色 MailActor 内存态，清理已过期条目
-        var mailState = mailActor.StateOrInsert(() => new MailActorState());
+        // 1. 获取或初始化当前角色 MailActor 内存态，清理已过期条目
         var nowMillis = GameClock.Global.NowMillis;
-        await EnsureLoadedAsync(mailActor.Id.RoleId, mailState, nowMillis);
+        var mailState = await EnsureMailStateAsync(mailActor, nowMillis);
         await PruneExpiredMailsAsync(mailState, nowMillis);
 
         // 2. 按发送时间倒序取最近 50 封有效邮件并组装协议
@@ -113,10 +111,9 @@ public sealed class MailManager
      */
     public async Task<CenterMailClaimAnswer> HandleMailClaimAsync(MailActor mailActor, CenterMailClaimAsk mailClaimAsk)
     {
-        // 1. 获取并懒加载当前角色 MailActor 内存态，清理已过期条目
-        var mailState = mailActor.StateOrInsert(() => new MailActorState());
+        // 1. 获取或初始化当前角色 MailActor 内存态，清理已过期条目
         var nowMillis = GameClock.Global.NowMillis;
-        await EnsureLoadedAsync(mailActor.Id.RoleId, mailState, nowMillis);
+        var mailState = await EnsureMailStateAsync(mailActor, nowMillis);
         await PruneExpiredMailsAsync(mailState, nowMillis);
 
         // 2. 在单角色串行内存中筛选待领取邮件集合
@@ -187,10 +184,9 @@ public sealed class MailManager
      */
     public async Task<CenterMailDeleteAnswer> HandleMailDeleteAsync(MailActor mailActor, CenterMailDeleteAsk mailDeleteAsk)
     {
-        // 1. 获取并懒加载当前角色 MailActor 内存态，清理已过期条目
-        var mailState = mailActor.StateOrInsert(() => new MailActorState());
+        // 1. 获取或初始化当前角色 MailActor 内存态，清理已过期条目
         var nowMillis = GameClock.Global.NowMillis;
-        await EnsureLoadedAsync(mailActor.Id.RoleId, mailState, nowMillis);
+        var mailState = await EnsureMailStateAsync(mailActor, nowMillis);
         await PruneExpiredMailsAsync(mailState, nowMillis);
 
         // 2. 筛选待删除的邮件 ID 列表
@@ -240,9 +236,9 @@ public sealed class MailManager
      */
     public async Task<MailSendAnswer> HandleMailSendAsync(MailActor mailActor, MailSendAsk mailSendAsk)
     {
-        // 1. 获取当前角色 MailActor 内存态（发件无需提前触发历史邮件查库）
-        var mailState = mailActor.StateOrInsert(() => new MailActorState());
+        // 1. 获取或初始化当前角色 MailActor 内存态
         var nowMillis = GameClock.Global.NowMillis;
+        var mailState = await EnsureMailStateAsync(mailActor, nowMillis);
 
         // 2. 从内存分段发号器分配全局唯一邮件 ID 并组装邮件文档
         var mailId = await _idService.NextMailIdAsync();

@@ -22,12 +22,27 @@ public sealed class MatchManager
     [Inject] private Cluster _cluster = null!;
 
     /*
+    功能：（Center.MatchActor 邮箱内）获取或初始化跨服匹配状态。
+    */
+    private static MatchActorState EnsureMatchState(MatchActor matchActor)
+    {
+        if (matchActor.State is { } existingState)
+        {
+            return existingState;
+        }
+
+        var matchState = new MatchActorState();
+        matchActor.SetState(matchState);
+        return matchState;
+    }
+
+    /*
     功能：（Center.MatchActor 邮箱内 -> CrossMapRouteService / Game）校验入队条件并加入匹配队列，满员时申请跨服动态副本并通知各成员所在 Game 切服传送。
     */
     public async Task<CenterMatchStartAnswer> HandleMatchStartAsync(MatchActor actor, CenterMatchStartAsk startAsk)
     {
         // 1. 获取 MatchActor 状态并校验角色当前未在匹配队列中
-        var state = actor.StateOrInsert(() => new MatchActorState());
+        var state = EnsureMatchState(actor);
         if (state.RoleQueueKeyMap.ContainsKey(startAsk.RoleId))
         {
             return new CenterMatchStartAnswer { Ok = false, ErrorCode = (int)ErrorCode.MatchAlreadyInQueue, Message = "已在匹配队列中" };
@@ -137,7 +152,7 @@ public sealed class MatchManager
     public Task<CenterMatchCancelAnswer> HandleMatchCancelAsync(MatchActor actor, CenterMatchCancelAsk cancelAsk)
     {
         // 1. 获取 MatchActor 状态并尝试移除角色所在队列索引
-        var state = actor.StateOrInsert(() => new MatchActorState());
+        var state = EnsureMatchState(actor);
         if (!state.RoleQueueKeyMap.Remove(cancelAsk.RoleId, out var queueKey))
         {
             return Task.FromResult(new CenterMatchCancelAnswer { Ok = false, ErrorCode = (int)ErrorCode.MatchNotInQueue, Message = "当前未在匹配队列中" });

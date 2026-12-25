@@ -24,27 +24,26 @@ public sealed class AuctionManager
     [Inject] private MailService _mailService = null!;
 
     /*
-    功能：（Center.AuctionActor 邮箱内）首次访问时从 MongoDB 懒加载该区服全部在售拍品到 Actor 内存态。
+    功能：（Center.AuctionActor 邮箱内）获取或初始化当前区服拍卖行状态：未初始化时从 MongoDB 加载全部在售拍品并写入 Actor State。
     */
-    private static async Task EnsureLoadedAsync(int sectorId, AuctionActorState state)
+    private static async Task<AuctionActorState> EnsureAuctionStateAsync(AuctionActor auctionActor)
     {
-        // 1. 已加载则直接返回，避免重复查库
-        if (state.LoadedFromDb)
+        if (auctionActor.State is { } existingState)
         {
-            return;
+            return existingState;
         }
 
-        // 2. 查询该区服全部在售拍品并写入内存索引
+        var auctionState = new AuctionActorState();
         var activeItems = await GameDb.Global.DbAuctionItem.Raw
-            .Find(item => item.SectorId == sectorId && item.Status == DbAuctionItem.StatusActive)
+            .Find(item => item.SectorId == auctionActor.Id.SectorId && item.Status == DbAuctionItem.StatusActive)
             .ToListAsync();
         foreach (var auctionItem in activeItems)
         {
-            state.ActiveItems[auctionItem.AuctionId] = auctionItem;
+            auctionState.ActiveItems[auctionItem.AuctionId] = auctionItem;
         }
 
-        // 3. 标记该区服拍卖行内存态已初始化完成
-        state.LoadedFromDb = true;
+        auctionActor.SetState(auctionState);
+        return auctionState;
     }
 
     /*
@@ -52,9 +51,8 @@ public sealed class AuctionManager
     */
     public async Task<CenterAuctionListAnswer> HandleAuctionListAsync(AuctionActor actor, CenterAuctionListAsk listAsk)
     {
-        // 1. 获取并懒加载当前区服 AuctionActor 内存态
-        var state = actor.StateOrInsert(() => new AuctionActorState());
-        await EnsureLoadedAsync(actor.Id.SectorId, state);
+        // 1. 获取或初始化当前区服 AuctionActor 内存态
+        var state = await EnsureAuctionStateAsync(actor);
 
         // 2. 按上架时间倒序遍历在售拍品，过滤已过期及不符合筛选条件的条目
         var request = listAsk.Req ?? new AuctionListReq();
@@ -93,9 +91,8 @@ public sealed class AuctionManager
     */
     public async Task<CenterAuctionSellAnswer> HandleAuctionSellAsync(AuctionActor actor, CenterAuctionSellAsk sellAsk)
     {
-        // 1. 获取并懒加载当前区服 AuctionActor 内存态
-        var state = actor.StateOrInsert(() => new AuctionActorState());
-        await EnsureLoadedAsync(actor.Id.SectorId, state);
+        // 1. 获取或初始化当前区服 AuctionActor 内存态
+        var state = await EnsureAuctionStateAsync(actor);
 
         // 2. 规范化起拍价、一口价与有效寄售时长
         var startPrice = Math.Max(1L, sellAsk.StartPrice);
@@ -142,9 +139,8 @@ public sealed class AuctionManager
     */
     public async Task<CenterAuctionBidOrBuyAnswer> HandleAuctionBidOrBuyAsync(AuctionActor actor, CenterAuctionBidOrBuyAsk bidAsk)
     {
-        // 1. 获取并懒加载当前区服 AuctionActor 内存态
-        var state = actor.StateOrInsert(() => new AuctionActorState());
-        await EnsureLoadedAsync(actor.Id.SectorId, state);
+        // 1. 获取或初始化当前区服 AuctionActor 内存态
+        var state = await EnsureAuctionStateAsync(actor);
 
         // 2. 校验拍品存在性、非本人自买以及未过期
         var request = bidAsk.Req ?? new AuctionBidOrBuyReq();
@@ -264,9 +260,8 @@ public sealed class AuctionManager
     */
     public async Task<CenterAuctionCancelAnswer> HandleAuctionCancelAsync(AuctionActor actor, CenterAuctionCancelAsk cancelAsk)
     {
-        // 1. 获取并懒加载当前区服 AuctionActor 内存态
-        var state = actor.StateOrInsert(() => new AuctionActorState());
-        await EnsureLoadedAsync(actor.Id.SectorId, state);
+        // 1. 获取或初始化当前区服 AuctionActor 内存态
+        var state = await EnsureAuctionStateAsync(actor);
 
         // 2. 校验拍品存在、操作者为卖家本人且尚无他人出价
         var request = cancelAsk.Req ?? new AuctionCancelReq();
