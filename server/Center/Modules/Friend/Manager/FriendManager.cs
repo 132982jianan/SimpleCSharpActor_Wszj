@@ -83,6 +83,27 @@ public sealed class FriendManager
             response.Blacklist.Add(_friendProtoManager.BuildFriendEntry(blockedRoleId, 0, playerInfo));
         }
 
+        // 4. 拉取推荐好友列表（排除自己、已有好友、待处理申请与黑名单，优先推荐在线玩家）
+        var excludedRoleIds = new HashSet<long> { friendActor.Id.RoleId };
+        foreach (var (friendRoleId, _) in friendRoleIds)
+        {
+            excludedRoleIds.Add(friendRoleId);
+        }
+        foreach (var requestRoleId in dbFriend.Requests)
+        {
+            excludedRoleIds.Add(requestRoleId);
+        }
+        foreach (var blockedRoleId in dbFriend.Blacklist)
+        {
+            excludedRoleIds.Add(blockedRoleId);
+        }
+
+        var recommendPlayers = await _playerMgrService.GetRecommendPlayersAsync(excludedRoleIds, 10);
+        foreach (var recommendPlayer in recommendPlayers)
+        {
+            response.Recommends.Add(_friendProtoManager.BuildFriendEntry(recommendPlayer.RoleId, 0, recommendPlayer));
+        }
+
         return new CenterFriendListAnswer
         {
             Ok = true,

@@ -26,6 +26,7 @@ namespace SimpleRustActor.HotUpdate.Modules.World
         private Text _mapInfoText;
         private Text _clockText;
         private Text _chatLogText;
+        private Button _chatChannelButton;
         private InputField _chatInput;
         private Button _autoFightButton;
         private Button[] _skillButtons;
@@ -37,6 +38,7 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             _mapInfoText = GetText(UIRefKeyConst.HudMapInfoText);
             _clockText = GetText(UIRefKeyConst.HudClockText);
             _chatLogText = GetText(UIRefKeyConst.HudChatLogText);
+            _chatChannelButton = GetButton(UIRefKeyConst.HudChatChannelButton);
             _chatInput = GetInput(UIRefKeyConst.HudChatInput);
             _autoFightButton = GetButton(UIRefKeyConst.HudAutoFightButton);
 
@@ -57,13 +59,16 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             AddClickListener(_autoFightButton, OnClickToggleAutoFight);
             AddClickListener(GetButton(UIRefKeyConst.HudDodgeButton), () => WorldApi.DodgeRoll(MmoSceneManager.SelfYaw));
 
-            // 地图传送
+            // 左上角头像框（点击弹出玩家资料与复制 ID）与地图传送/场景工具
+            AddClickListener(GetButton(UIRefKeyConst.HudRoleProfileButton), () => UIManager.ShowModal(UIWindowConst.SceneToolsModalUI, 0));
             AddClickListener(GetButton(UIRefKeyConst.HudMap101Button), () => WorldApi.ChangeMap(101));
             AddClickListener(GetButton(UIRefKeyConst.HudMap102Button), () => WorldApi.ChangeMap(102));
             AddClickListener(GetButton(UIRefKeyConst.HudMap103Button), () => WorldApi.ChangeMap(103));
             AddClickListener(GetButton(UIRefKeyConst.HudCrossButton), () => WorldApi.ChangeMap(WorldModel.IsCross ? 101 : 201));
+            AddClickListener(GetButton(UIRefKeyConst.HudSceneToolsButton), () => UIManager.ShowModal(UIWindowConst.SceneToolsModalUI, 1));
 
-            // 聊天
+            // 多频道聊天
+            AddClickListener(_chatChannelButton, ChatCtrl.CycleChannel);
             AddClickListener(GetButton(UIRefKeyConst.HudChatSendButton), OnClickSendChat);
 
             // 12 大独立 MMO 系统专属窗口入口
@@ -75,6 +80,7 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             AddClickListener(GetButton(UIRefKeyConst.HudTeamButton), () => UIManager.ShowModal(UIWindowConst.TeamModalUI));
             AddClickListener(GetButton(UIRefKeyConst.HudAuctionButton), () => UIManager.ShowModal(UIWindowConst.AuctionModalUI));
             AddClickListener(GetButton(UIRefKeyConst.HudShopButton), ShopCtrl.OpenModal);
+            AddClickListener(GetButton(UIRefKeyConst.HudFriendButton), () => UIManager.ShowModal(UIWindowConst.FriendModalUI));
             AddClickListener(GetButton(UIRefKeyConst.HudMailButton), () => UIManager.ShowModal(UIWindowConst.MailModalUI));
             AddClickListener(GetButton(UIRefKeyConst.HudActivityButton), () => UIManager.ShowModal(UIWindowConst.ActivityModalUI));
             AddClickListener(GetButton(UIRefKeyConst.HudRankButton), () => RankCtrl.OpenModal());
@@ -113,11 +119,7 @@ namespace SimpleRustActor.HotUpdate.Modules.World
 
         private void CastSkillBySlot(int slotIndex)
         {
-            int skillId = PlayerModel.GetPrimaryAttackSkillId();
-            if (PlayerModel.Role != null && PlayerModel.Role.Skills != null && slotIndex < PlayerModel.Role.Skills.Count)
-            {
-                skillId = PlayerModel.Role.Skills[slotIndex].SkillId;
-            }
+            int skillId = ResolveSkillIdForSlot(slotIndex);
             Vector3 selfPos = MmoSceneManager.SelfPosition;
             MapEntityBrief target = WorldModel.FindNearestEntity(MapEntityType.EntityMonster, selfPos, 15f);
             long targetId = target != null ? target.EntityId : 0L;
@@ -126,12 +128,30 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             WorldApi.UseSkill(skillId, targetId, castPos.x, castPos.y, castPos.z, castYaw);
         }
 
+        private static int ResolveSkillIdForSlot(int slotIndex)
+        {
+            if (PlayerModel.Role != null && PlayerModel.Role.Skills != null)
+            {
+                int targetShortcut = slotIndex + 1;
+                SkillSlotEntry bound = PlayerModel.Role.Skills.Find(item => item.ShortcutSlot == targetShortcut);
+                if (bound != null)
+                {
+                    return bound.SkillId;
+                }
+                if (slotIndex < PlayerModel.Role.Skills.Count)
+                {
+                    return PlayerModel.Role.Skills[slotIndex].SkillId;
+                }
+            }
+            return PlayerModel.GetPrimaryAttackSkillId();
+        }
+
         private void OnClickSendChat()
         {
             if (_chatInput == null) return;
             string content = FormatUtil.Trim(_chatInput.text);
             if (string.IsNullOrEmpty(content)) return;
-            ChatApi.SendChat(ChatChannel.ChatChannelWorld, content);
+            ChatApi.SendChat(ChatModel.ActiveChannel, content);
             _chatInput.text = string.Empty;
         }
 
@@ -153,10 +173,11 @@ namespace SimpleRustActor.HotUpdate.Modules.World
                 }
                 if (PlayerModel.Role.Skills != null)
                 {
-                    for (int index = 0; index < _skillButtons.Length && index < PlayerModel.Role.Skills.Count; index++)
+                    for (int index = 0; index < _skillButtons.Length; index++)
                     {
                         if (_skillButtons[index] == null) continue;
-                        cfg.SkillConfig skillCfg = ConfigManager.GetSkill(PlayerModel.Role.Skills[index].SkillId);
+                        int slotSkillId = ResolveSkillIdForSlot(index);
+                        cfg.SkillConfig skillCfg = ConfigManager.GetSkill(slotSkillId);
                         Text btnText = _skillButtons[index].GetComponentInChildren<Text>();
                         if (btnText != null && skillCfg != null)
                         {
@@ -177,13 +198,24 @@ namespace SimpleRustActor.HotUpdate.Modules.World
 
         private void RefreshChat()
         {
+            string activeTag = ChatModel.GetChannelTag((int)ChatModel.ActiveChannel);
+            if (_chatChannelButton != null)
+            {
+                Text channelLabel = _chatChannelButton.GetComponentInChildren<Text>();
+                if (channelLabel != null) channelLabel.text = activeTag;
+            }
+            if (_chatInput != null && _chatInput.placeholder is Text placeholderText)
+            {
+                placeholderText.text = $"{activeTag}频道聊天...";
+            }
             if (_chatLogText == null || ChatModel.Messages.Count == 0) return;
             StringBuilder builder = new StringBuilder();
             int start = Mathf.Max(0, ChatModel.Messages.Count - 4);
             for (int index = start; index < ChatModel.Messages.Count; index++)
             {
                 ChatMessageEntry msg = ChatModel.Messages[index];
-                builder.AppendLine($"[{msg.SenderName}]: {msg.Content}");
+                string tag = ChatModel.GetChannelTag(msg.Channel);
+                builder.AppendLine($"[{tag}][{msg.SenderName}]: {msg.Content}");
             }
             _chatLogText.text = builder.ToString().TrimEnd();
         }

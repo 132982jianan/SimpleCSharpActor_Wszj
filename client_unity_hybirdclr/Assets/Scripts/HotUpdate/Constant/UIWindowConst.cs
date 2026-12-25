@@ -15,12 +15,14 @@ namespace SimpleRustActor.HotUpdate.Constant
         public const string DungeonPvpModalUI = "DungeonPvpModalUI";
         public const string GuildModalUI = "GuildModalUI";
         public const string TeamModalUI = "TeamModalUI";
+        public const string FriendModalUI = "FriendModalUI";
         public const string AuctionModalUI = "AuctionModalUI";
         public const string ShopModalUI = "ShopModalUI";
         public const string MailModalUI = "MailModalUI";
         public const string ActivityModalUI = "ActivityModalUI";
         public const string RankModalUI = "RankModalUI";
         public const string GmModalUI = "GmModalUI";
+        public const string SceneToolsModalUI = "SceneToolsModalUI";
 
         public const string ToastUI = "ToastUI";
         public const string WaitingUI = "WaitingUI";

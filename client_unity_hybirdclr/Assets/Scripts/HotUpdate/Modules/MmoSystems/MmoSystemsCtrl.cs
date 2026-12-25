@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using SimpleRustActor.HotUpdate.Constant;
 using SimpleRustActor.HotUpdate.Core;
 using SimpleRustActor.HotUpdate.Modules.Player;
+using SimpleRustActor.HotUpdate.Modules.World;
 using SimpleRustActor.HotUpdate.Net;
 using SimpleRustActor.HotUpdate.Proto;
 
@@ -16,6 +17,11 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
         public static List<GuildSummary> GuildList { get; private set; } = new List<GuildSummary>();
         public static TeamInfo MyTeam { get; private set; }
         public static List<TeamInfo> TeamList { get; private set; } = new List<TeamInfo>();
+        public static List<TeamInvitePush> PendingTeamInvites { get; private set; } = new List<TeamInvitePush>();
+        public static List<FriendEntry> Friends { get; private set; } = new List<FriendEntry>();
+        public static List<FriendEntry> FriendRequests { get; private set; } = new List<FriendEntry>();
+        public static List<FriendEntry> FriendBlacklist { get; private set; } = new List<FriendEntry>();
+        public static List<FriendEntry> FriendRecommends { get; private set; } = new List<FriendEntry>();
         public static List<AuctionItemEntry> AuctionItems { get; private set; } = new List<AuctionItemEntry>();
         public static List<MailEntry> Mails { get; private set; } = new List<MailEntry>();
         public static List<WorldBossEntry> WorldBosses { get; private set; } = new List<WorldBossEntry>();
@@ -30,14 +36,19 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
             // 背包 & 装备
             NetClient.AddMsgListener<BagSortResp>(OnBagSortResp);
             NetClient.AddMsgListener<BagUseItemResp>(OnBagUseItemResp);
+            NetClient.AddMsgListener<BagDropItemResp>(OnBagDropItemResp);
+            NetClient.AddMsgListener<BagDeleteItemResp>(OnBagDeleteItemResp);
             NetClient.AddMsgListener<BagUpdatePush>(OnBagUpdatePush);
             NetClient.AddMsgListener<EquipWearResp>(OnEquipWearResp);
             NetClient.AddMsgListener<EquipEnhanceResp>(OnEquipEnhanceResp);
             NetClient.AddMsgListener<EquipRefineResp>(OnEquipRefineResp);
+            NetClient.AddMsgListener<EquipGemInlayResp>(OnEquipGemInlayResp);
             NetClient.AddMsgListener<EquipDecomposeResp>(OnEquipDecomposeResp);
 
             // 技能天赋 & 7大养成
             NetClient.AddMsgListener<SkillUpgradeResp>(OnSkillUpgradeResp);
+            NetClient.AddMsgListener<SkillEquipSlotResp>(OnSkillEquipSlotResp);
+            NetClient.AddMsgListener<SkillTogglePassiveResp>(OnSkillTogglePassiveResp);
             NetClient.AddMsgListener<TalentAllocateResp>(OnTalentAllocateResp);
             NetClient.AddMsgListener<TalentResetResp>(OnTalentResetResp);
             NetClient.AddMsgListener<PetActionResp>(OnPetActionResp);
@@ -49,6 +60,7 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
             NetClient.AddMsgListener<AchievementClaimResp>(OnAchievementClaimResp);
 
             // 任务
+            NetClient.AddMsgListener<QuestAcceptResp>(OnQuestAcceptResp);
             NetClient.AddMsgListener<QuestTalkNpcResp>(OnQuestTalkNpcResp);
             NetClient.AddMsgListener<QuestClaimResp>(OnQuestClaimResp);
             NetClient.AddMsgListener<QuestUpdatePush>(OnQuestUpdatePush);
@@ -87,6 +99,20 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
                     EventBus.Emit(EventConst.DungeonStateUpdatedEvent);
                 }
             });
+            NetClient.AddMsgListener<WorldBossStatusPush>(push =>
+            {
+                WorldModel.LatestBossStatus = push;
+                for (int index = 0; index < WorldBosses.Count; index++)
+                {
+                    if (WorldBosses[index].BossId == push.BossId)
+                    {
+                        WorldBosses[index].Alive = push.Hp > 0;
+                        WorldBosses[index].HpPercent = push.MaxHp > 0 ? (int)((long)push.Hp * 100L / push.MaxHp) : 0;
+                        break;
+                    }
+                }
+                EventBus.Emit(EventConst.DungeonStateUpdatedEvent);
+            });
             NetClient.AddMsgListener<ArenaSettlePush>(push =>
                 ToastManager.Show(push.Victory ? $"竞技场胜利！积分 +{push.ScoreDelta} (当前 {push.NewScore})" : $"竞技场惜败 积分 {push.ScoreDelta}", push.Victory ? ToastKindConst.Ok : ToastKindConst.Info));
 
@@ -122,6 +148,14 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
                 {
                     MyGuild = null;
                     RequestGuildList();
+                }
+            });
+            NetClient.AddMsgListener<GuildManageResp>(resp =>
+            {
+                if (CheckCode(resp.Code, "公会管理操作成功"))
+                {
+                    if (resp.Guild != null) MyGuild = resp.Guild;
+                    EventBus.Emit(EventConst.GuildUpdatedEvent);
                 }
             });
             NetClient.AddMsgListener<GuildDonateResp>(resp =>
@@ -178,9 +212,28 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
                     RequestTeamList();
                 }
             });
+            NetClient.AddMsgListener<TeamManageResp>(resp =>
+            {
+                if (CheckCode(resp.Code, "队伍操作成功"))
+                {
+                    if (resp.Team != null && resp.Team.TeamId > 0L)
+                    {
+                        MyTeam = resp.Team;
+                        PendingTeamInvites.Clear();
+                    }
+                    EventBus.Emit(EventConst.TeamUpdatedEvent);
+                }
+            });
             NetClient.AddMsgListener<TeamUpdatePush>(push =>
             {
                 MyTeam = push.Team;
+                EventBus.Emit(EventConst.TeamUpdatedEvent);
+            });
+            NetClient.AddMsgListener<TeamInvitePush>(push =>
+            {
+                PendingTeamInvites.RemoveAll(item => item.TeamId == push.TeamId);
+                PendingTeamInvites.Add(push);
+                ToastManager.Show($"收到 {push.InviterName} 的组队邀请（队伍 #{push.TeamId}），可在组队界面处理", ToastKindConst.Info);
                 EventBus.Emit(EventConst.TeamUpdatedEvent);
             });
 
@@ -213,6 +266,27 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
                 if (CheckCode(resp.Code, "拍品已下架，物品已通过邮件退回"))
                 {
                     RequestAuctionList();
+                }
+            });
+
+            // 好友与黑名单
+            NetClient.AddMsgListener<FriendListResp>(resp =>
+            {
+                if (CheckCode(resp.Code))
+                {
+                    Friends = resp.Friends ?? new List<FriendEntry>();
+                    FriendRequests = resp.Requests ?? new List<FriendEntry>();
+                    FriendBlacklist = resp.Blacklist ?? new List<FriendEntry>();
+                    FriendRecommends = resp.Recommends ?? new List<FriendEntry>();
+                    EventBus.Emit(EventConst.FriendUpdatedEvent);
+                }
+            });
+            NetClient.AddMsgListener<FriendActionResp>(resp =>
+            {
+                string okTip = resp.Intimacy > 0 ? $"操作成功！当前好感度 {resp.Intimacy}" : "好友操作成功！";
+                if (CheckCode(resp.Code, okTip))
+                {
+                    RequestFriendList();
                 }
             });
 
@@ -296,6 +370,11 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
             GuildList.Clear();
             MyTeam = null;
             TeamList.Clear();
+            PendingTeamInvites.Clear();
+            Friends.Clear();
+            FriendRequests.Clear();
+            FriendBlacklist.Clear();
+            FriendRecommends.Clear();
             AuctionItems.Clear();
             Mails.Clear();
             WorldBosses.Clear();
@@ -338,6 +417,22 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
         private static void OnBagUseItemResp(BagUseItemResp resp)
         {
             if (CheckCode(resp.Code, "使用道具成功！"))
+            {
+                RequestBagSort();
+            }
+        }
+
+        private static void OnBagDropItemResp(BagDropItemResp resp)
+        {
+            if (CheckCode(resp.Code, "道具已丢弃至当前地面"))
+            {
+                RequestBagSort();
+            }
+        }
+
+        private static void OnBagDeleteItemResp(BagDeleteItemResp resp)
+        {
+            if (CheckCode(resp.Code, "道具已销毁"))
             {
                 RequestBagSort();
             }
@@ -405,6 +500,20 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
             EventBus.Emit(EventConst.BagUpdatedEvent);
         }
 
+        private static void OnEquipGemInlayResp(EquipGemInlayResp resp)
+        {
+            if (!CheckCode(resp.Code, "宝石槽位已更新！")) return;
+            if (PlayerModel.Role != null && resp.SlotData != null)
+            {
+                int idx = PlayerModel.Role.EquipSlots.FindIndex(slot => slot.Slot == resp.SlotData.Slot);
+                if (idx >= 0) PlayerModel.Role.EquipSlots[idx] = resp.SlotData;
+                else PlayerModel.Role.EquipSlots.Add(resp.SlotData);
+            }
+            UpdateRolePower(resp.CombatPower);
+            RequestBagSort();
+            EventBus.Emit(EventConst.BagUpdatedEvent);
+        }
+
         private static void OnEquipDecomposeResp(EquipDecomposeResp resp)
         {
             if (CheckCode(resp.Code, "装备分解成功，已获得强化材料！"))
@@ -420,6 +529,27 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
             {
                 SkillSlotEntry entry = PlayerModel.Role.Skills.Find(item => item.SkillId == resp.SkillId);
                 if (entry != null) entry.Level = resp.NewLevel;
+            }
+            EventBus.Emit(EventConst.PlayerUpdatedEvent);
+        }
+
+        private static void OnSkillEquipSlotResp(SkillEquipSlotResp resp)
+        {
+            if (!CheckCode(resp.Code, "技能快捷栏装配成功！")) return;
+            if (PlayerModel.Role != null && resp.Skills != null)
+            {
+                PlayerModel.Role.Skills = resp.Skills;
+            }
+            EventBus.Emit(EventConst.PlayerUpdatedEvent);
+        }
+
+        private static void OnSkillTogglePassiveResp(SkillTogglePassiveResp resp)
+        {
+            if (!CheckCode(resp.Code, resp.Enabled ? "被动/光环技能已开启" : "被动/光环技能已关闭")) return;
+            if (PlayerModel.Role != null)
+            {
+                SkillSlotEntry entry = PlayerModel.Role.Skills.Find(item => item.SkillId == resp.SkillId);
+                if (entry != null) entry.PassiveEnabled = resp.Enabled;
             }
             EventBus.Emit(EventConst.PlayerUpdatedEvent);
         }
@@ -522,6 +652,15 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
             EventBus.Emit(EventConst.PlayerUpdatedEvent);
         }
 
+        private static void OnQuestAcceptResp(QuestAcceptResp resp)
+        {
+            if (!CheckCode(resp.Code, "已接取新任务！")) return;
+            if (resp.Quest != null)
+            {
+                ApplyQuestUpdates(new List<QuestEntry> { resp.Quest });
+            }
+        }
+
         private static void OnQuestTalkNpcResp(QuestTalkNpcResp resp)
         {
             if (!CheckCode(resp.Code, "已完成 NPC 对话！")) return;
@@ -572,6 +711,8 @@ namespace SimpleRustActor.HotUpdate.Modules.MmoSystems
         public static bool RequestBagSort() { return NetClient.Send(new BagSortReq()); }
         public static bool RequestGuildList(string keyword = "") { return NetClient.Send(new GuildListReq { Keyword = keyword ?? string.Empty }); }
         public static bool RequestTeamList(int dungeonId = 0) { return NetClient.Send(new TeamListReq { TargetDungeonId = dungeonId }); }
+        public static bool RequestFriendList() { return NetClient.Send(new FriendListReq()); }
+        public static bool SendFriendAction(int actionType, long targetRoleId) { return NetClient.Send(new FriendActionReq { ActionType = actionType, TargetRoleId = targetRoleId }); }
         public static bool RequestAuctionList(int category = 0, bool onlyMine = false) { return NetClient.Send(new AuctionListReq { Category = category, OnlyMine = onlyMine }); }
         public static bool RequestMailList() { return NetClient.Send(new MailListReq()); }
         public static bool RequestWorldBossList() { return NetClient.Send(new WorldBossListReq()); }

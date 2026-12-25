@@ -80,6 +80,9 @@ namespace SimpleRustActor.HotUpdate.Core
                 case UIWindowConst.TeamModalUI:
                     created = BuildTabbedModalUI(UIWindowConst.TeamModalUI, "跨服组队大厅");
                     break;
+                case UIWindowConst.FriendModalUI:
+                    created = BuildTabbedModalUI(UIWindowConst.FriendModalUI, "好友系统");
+                    break;
                 case UIWindowConst.AuctionModalUI:
                     created = BuildTabbedModalUI(UIWindowConst.AuctionModalUI, "拍卖行");
                     break;
@@ -97,6 +100,9 @@ namespace SimpleRustActor.HotUpdate.Core
                     break;
                 case UIWindowConst.GmModalUI:
                     created = BuildTabbedModalUI(UIWindowConst.GmModalUI, "开发者 GM 调试台");
+                    break;
+                case UIWindowConst.SceneToolsModalUI:
+                    created = BuildTabbedModalUI(UIWindowConst.SceneToolsModalUI, "角色信息与场景工具");
                     break;
                 default:
                     return null;
@@ -221,35 +227,45 @@ namespace SimpleRustActor.HotUpdate.Core
             GameObject topBar = CreatePanel(root.transform, "TopBar", new Vector2(1250f, 64f), new Color(0.06f, 0.09f, 0.15f, 0.86f));
             topBar.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 322f);
 
-            Text roleInfo = CreateText(topBar.transform, "RoleInfo", "角色加载中...", 15, ColTextPrimary, new Vector2(-425f, 12f), new Vector2(360f, 24f), TextAnchor.MiddleLeft);
-            Text currencyInfo = CreateText(topBar.transform, "CurrencyInfo", "金币 0 | 钻石 0", 12, ColGold, new Vector2(-425f, -14f), new Vector2(360f, 22f), TextAnchor.MiddleLeft);
+            // 左上角可点击头像信息框（点击弹出玩家资料与一键复制 ID）
+            GameObject profileObj = CreatePanel(topBar.transform, "RoleProfileBtn", new Vector2(322f, 54f), new Color(0.11f, 0.16f, 0.25f, 0.90f));
+            profileObj.GetComponent<RectTransform>().anchoredPosition = new Vector2(-444f, 0f);
+            Button roleProfileBtn = profileObj.AddComponent<Button>();
+            GameObject avatarBox = CreatePanel(profileObj.transform, "AvatarBox", new Vector2(40f, 40f), ColGold);
+            avatarBox.GetComponent<RectTransform>().anchoredPosition = new Vector2(-134f, 0f);
+            CreateText(avatarBox.transform, "AvatarText", "ID", 14, ColTextDark, Vector2.zero, new Vector2(36f, 36f), TextAnchor.MiddleCenter);
+            Text roleInfo = CreateText(profileObj.transform, "RoleInfo", "角色加载中...", 14, ColTextPrimary, new Vector2(22f, 11f), new Vector2(262f, 22f), TextAnchor.MiddleLeft);
+            Text currencyInfo = CreateText(profileObj.transform, "CurrencyInfo", "金币 0 | 钻石 0", 12, ColGold, new Vector2(22f, -13f), new Vector2(262f, 20f), TextAnchor.MiddleLeft);
 
-            // 顶部独立系统图标：邮箱、活动、排行榜、GM
-            Button mailBtn = CreateButton(topBar.transform, "MailBtn", "邮箱", new Vector2(-175f, 0f), new Vector2(68f, 34f), ColGhost, ColTextPrimary, out _);
-            Button activityBtn = CreateButton(topBar.transform, "ActivityBtn", "活动", new Vector2(-100f, 0f), new Vector2(68f, 34f), ColGold, ColTextDark, out _);
-            Button rankBtn = CreateButton(topBar.transform, "RankBtn", "排行", new Vector2(-25f, 0f), new Vector2(68f, 34f), ColGhost, ColTextPrimary, out _);
-            Button gmBtn = CreateButton(topBar.transform, "GmBtn", "GM", new Vector2(44f, 0f), new Vector2(54f, 34f), new Color(0.32f, 0.24f, 0.44f, 0.92f), ColTextMuted, out _);
+            // 顶部独立系统图标：好友、邮箱、活动、排行榜、GM
+            Button friendBtn = CreateButton(topBar.transform, "FriendBtn", "好友", new Vector2(-238f, 0f), new Vector2(62f, 34f), ColEmerald, ColTextPrimary, out _);
+            Button mailBtn = CreateButton(topBar.transform, "MailBtn", "邮箱", new Vector2(-170f, 0f), new Vector2(62f, 34f), ColGhost, ColTextPrimary, out _);
+            Button activityBtn = CreateButton(topBar.transform, "ActivityBtn", "活动", new Vector2(-102f, 0f), new Vector2(62f, 34f), ColGold, ColTextDark, out _);
+            Button rankBtn = CreateButton(topBar.transform, "RankBtn", "排行", new Vector2(-34f, 0f), new Vector2(62f, 34f), ColGhost, ColTextPrimary, out _);
+            Button gmBtn = CreateButton(topBar.transform, "GmBtn", "GM", new Vector2(30f, 0f), new Vector2(52f, 34f), new Color(0.32f, 0.24f, 0.44f, 0.92f), ColTextMuted, out _);
 
             Text mapInfo = CreateText(topBar.transform, "MapInfo", "[1服] 晨曦主城 · 1线", 14, ColTextPrimary, new Vector2(220f, 0f), new Vector2(265f, 32f));
             Text clockText = CreateText(topBar.transform, "Clock", "--:--:--", 13, ColTextMuted, new Vector2(400f, 0f), new Vector2(82f, 32f));
             Button returnRoleBtn = CreateButton(topBar.transform, "ReturnRoleBtn", "选角", new Vector2(490f, 0f), new Vector2(66f, 34f), ColGhost, ColTextPrimary, out _);
             Button logoutBtn = CreateButton(topBar.transform, "LogoutBtn", "登出", new Vector2(564f, 0f), new Vector2(66f, 34f), ColDanger, ColTextPrimary, out _);
 
-            // 2. 右上角世界地图传送面板（纯净地图传送）
-            GameObject mapBar = CreatePanel(root.transform, "MapTravelPanel", new Vector2(174f, 192f), new Color(0.06f, 0.09f, 0.15f, 0.80f));
-            mapBar.GetComponent<RectTransform>().anchoredPosition = new Vector2(544f, 175f);
-            CreateText(mapBar.transform, "MapTitle", "世界地图传送", 13, ColGold, new Vector2(0f, 76f), new Vector2(160f, 22f));
-            Button map101Btn = CreateButton(mapBar.transform, "Map101Btn", "101 晨曦主城", new Vector2(0f, 40f), new Vector2(154f, 32f), ColGhost, ColTextPrimary, out _);
-            Button map102Btn = CreateButton(mapBar.transform, "Map102Btn", "102 翡翠原野", new Vector2(0f, 2f), new Vector2(154f, 32f), ColEmerald, ColTextPrimary, out _);
-            Button map103Btn = CreateButton(mapBar.transform, "Map103Btn", "103 暗影峡谷", new Vector2(0f, -36f), new Vector2(154f, 32f), ColBlue, ColTextPrimary, out _);
-            Button crossBtn = CreateButton(mapBar.transform, "CrossBtn", "201 跨服龙脊荒原", new Vector2(0f, -74f), new Vector2(154f, 32f), ColPurple, ColTextPrimary, out _);
+            // 2. 右上角世界地图传送与场景工具面板
+            GameObject mapBar = CreatePanel(root.transform, "MapTravelPanel", new Vector2(174f, 230f), new Color(0.06f, 0.09f, 0.15f, 0.80f));
+            mapBar.GetComponent<RectTransform>().anchoredPosition = new Vector2(544f, 156f);
+            CreateText(mapBar.transform, "MapTitle", "世界地图传送", 13, ColGold, new Vector2(0f, 95f), new Vector2(160f, 22f));
+            Button map101Btn = CreateButton(mapBar.transform, "Map101Btn", "101 晨曦主城", new Vector2(0f, 58f), new Vector2(154f, 32f), ColGhost, ColTextPrimary, out _);
+            Button map102Btn = CreateButton(mapBar.transform, "Map102Btn", "102 翡翠原野", new Vector2(0f, 20f), new Vector2(154f, 32f), ColEmerald, ColTextPrimary, out _);
+            Button map103Btn = CreateButton(mapBar.transform, "Map103Btn", "103 暗影峡谷", new Vector2(0f, -18f), new Vector2(154f, 32f), ColBlue, ColTextPrimary, out _);
+            Button crossBtn = CreateButton(mapBar.transform, "CrossBtn", "201 跨服龙脊荒原", new Vector2(0f, -56f), new Vector2(154f, 32f), ColPurple, ColTextPrimary, out _);
+            Button sceneToolsBtn = CreateButton(mapBar.transform, "SceneToolsBtn", "分线 / PK / 观摩", new Vector2(0f, -94f), new Vector2(154f, 32f), ColGold, ColTextDark, out _);
 
-            // 3. 左下角多频道聊天框
+            // 3. 左下角多频道聊天框（支持切换世界/本服/附近/队伍/公会频道）
             GameObject chatBox = CreatePanel(root.transform, "ChatBox", new Vector2(335f, 150f), new Color(0.05f, 0.08f, 0.13f, 0.80f));
             chatBox.GetComponent<RectTransform>().anchoredPosition = new Vector2(-460f, -268f);
             Text chatLog = CreateText(chatBox.transform, "ChatLog", "[系统] WASD/点击地面移动 · 右键转镜头 · Space翻滚", 12, ColTextMuted, new Vector2(0f, 18f), new Vector2(315f, 92f), TextAnchor.LowerLeft);
-            InputField chatInput = CreateInput(chatBox.transform, "ChatInput", "世界频道聊天...", new Vector2(-38f, -50f), new Vector2(236f, 32f));
-            Button chatSendBtn = CreateButton(chatBox.transform, "ChatSendBtn", "发送", new Vector2(120f, -50f), new Vector2(68f, 32f), ColBlue, ColTextPrimary, out _);
+            Button chatChannelBtn = CreateButton(chatBox.transform, "ChatChannelBtn", "世界", new Vector2(-130f, -50f), new Vector2(56f, 32f), ColGhost, ColGold, out _);
+            InputField chatInput = CreateInput(chatBox.transform, "ChatInput", "世界频道聊天...", new Vector2(-10f, -50f), new Vector2(174f, 32f));
+            Button chatSendBtn = CreateButton(chatBox.transform, "ChatSendBtn", "发送", new Vector2(122f, -50f), new Vector2(68f, 32f), ColBlue, ColTextPrimary, out _);
 
             // 4. 底部中央 8 大独立核心系统功能栏（两排紧凑清晰：背包/养成/任务/副本 + 公会/组队/拍卖/商城）
             GameObject bottomMenu = CreatePanel(root.transform, "BottomMenu", new Vector2(510f, 92f), new Color(0.06f, 0.09f, 0.15f, 0.84f));
@@ -274,6 +290,7 @@ namespace SimpleRustActor.HotUpdate.Core
             Button dodgeBtn = CreateButton(combatBar.transform, "DodgeBtn", "翻滚 (Space)", new Vector2(-86f, -26f), new Vector2(160f, 36f), ColGhost, ColTextPrimary, out _);
             Button autoBtn = CreateButton(combatBar.transform, "AutoFightBtn", "自动战斗: 关", new Vector2(86f, -26f), new Vector2(160f, 36f), ColEmerald, ColTextPrimary, out _);
 
+            collector.SetEntry(UIRefKeyConst.HudRoleProfileButton, roleProfileBtn);
             collector.SetEntry(UIRefKeyConst.HudRoleInfoText, roleInfo);
             collector.SetEntry(UIRefKeyConst.HudCurrencyText, currencyInfo);
             collector.SetEntry(UIRefKeyConst.HudMapInfoText, mapInfo);
@@ -284,7 +301,9 @@ namespace SimpleRustActor.HotUpdate.Core
             collector.SetEntry(UIRefKeyConst.HudMap102Button, map102Btn);
             collector.SetEntry(UIRefKeyConst.HudMap103Button, map103Btn);
             collector.SetEntry(UIRefKeyConst.HudCrossButton, crossBtn);
+            collector.SetEntry(UIRefKeyConst.HudSceneToolsButton, sceneToolsBtn);
             collector.SetEntry(UIRefKeyConst.HudChatLogText, chatLog);
+            collector.SetEntry(UIRefKeyConst.HudChatChannelButton, chatChannelBtn);
             collector.SetEntry(UIRefKeyConst.HudChatInput, chatInput);
             collector.SetEntry(UIRefKeyConst.HudChatSendButton, chatSendBtn);
 
@@ -296,6 +315,7 @@ namespace SimpleRustActor.HotUpdate.Core
             collector.SetEntry(UIRefKeyConst.HudTeamButton, teamBtn);
             collector.SetEntry(UIRefKeyConst.HudAuctionButton, auctionBtn);
             collector.SetEntry(UIRefKeyConst.HudShopButton, shopBtn);
+            collector.SetEntry(UIRefKeyConst.HudFriendButton, friendBtn);
             collector.SetEntry(UIRefKeyConst.HudMailButton, mailBtn);
             collector.SetEntry(UIRefKeyConst.HudActivityButton, activityBtn);
             collector.SetEntry(UIRefKeyConst.HudRankButton, rankBtn);

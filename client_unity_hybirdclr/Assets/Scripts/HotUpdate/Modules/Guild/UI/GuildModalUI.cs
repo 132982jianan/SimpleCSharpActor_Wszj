@@ -2,6 +2,7 @@ using SimpleRustActor.HotUpdate.Config;
 using SimpleRustActor.HotUpdate.Constant;
 using SimpleRustActor.HotUpdate.Core;
 using SimpleRustActor.HotUpdate.Modules.MmoSystems;
+using SimpleRustActor.HotUpdate.Modules.Player;
 using SimpleRustActor.HotUpdate.Net;
 using SimpleRustActor.HotUpdate.Proto;
 using UnityEngine;
@@ -10,7 +11,7 @@ using UnityEngine.UI;
 namespace SimpleRustActor.HotUpdate.Modules.Guild
 {
     /*
-     功能：独立「公会」系统窗口（公会列表/搜索/创建/加入/成员/捐献/科技升级/退出解散，本服与跨服均直连 Center 体验一致）。
+     功能：独立「公会」系统窗口（公会列表/创建/加入/成员管理/审批/改公告/捐献/科技升级/退出解散）。
      */
     public sealed class GuildModalUI : BaseUI
     {
@@ -22,6 +23,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Guild
         private int _activeTab;
         private InputField _guildNameInput;
         private InputField _guildNoticeInput;
+        private InputField _manageNoticeInput;
 
         public override void OnInit()
         {
@@ -81,7 +83,22 @@ namespace SimpleRustActor.HotUpdate.Modules.Guild
                 return;
             }
 
-            // 已加入公会视图
+            long myRoleId = PlayerModel.RoleId;
+            int myPosition = 1;
+            for (int index = 0; index < myGuild.Members.Count; index++)
+            {
+                if (myGuild.Members[index].RoleId == myRoleId)
+                {
+                    myPosition = myGuild.Members[index].Position;
+                    break;
+                }
+            }
+            bool canManage = myPosition >= 3;
+            if (!canManage && _activeTab == 2)
+            {
+                _activeTab = 0;
+            }
+
             if (_subtitleText != null)
             {
                 _subtitleText.text = $"【{myGuild.Summary.Name}】Lv.{myGuild.Summary.Level} | 成员 {myGuild.Summary.MemberCount}/{myGuild.Summary.MaxMembers} | 资金 {myGuild.Fund} | 公告：{myGuild.Summary.Notice}";
@@ -89,6 +106,43 @@ namespace SimpleRustActor.HotUpdate.Modules.Guild
 
             MmoModalHelper.AddTabButton(_tabBar, "公会成员", _activeTab == 0, () => { _activeTab = 0; RefreshView(); });
             MmoModalHelper.AddTabButton(_tabBar, "公会科技", _activeTab == 1, () => { _activeTab = 1; RefreshView(); });
+            if (canManage)
+            {
+                MmoModalHelper.AddTabButton(_tabBar, $"公会管理 ({myGuild.Applicants.Count})", _activeTab == 2, () => { _activeTab = 2; RefreshView(); });
+            }
+
+            if (_activeTab == 2 && canManage)
+            {
+                _manageNoticeInput = MmoModalHelper.AddActionInput(_actionBar, "输入新公会公告...", 290f, myGuild.Summary.Notice);
+                MmoModalHelper.AddActionButton(_actionBar, "修改公告", MmoModalHelper.ColBtnGold, OnClickUpdateNotice, 108f);
+                if (myPosition == 4)
+                {
+                    MmoModalHelper.AddActionButton(_actionBar, "解散公会", MmoModalHelper.ColBtnDanger, () => NetClient.Send(new GuildLeaveReq { Dissolve = true }), 108f);
+                }
+
+                if (myGuild.Applicants.Count == 0)
+                {
+                    MmoModalHelper.AddInfoRow(_listContent, "当前没有待审批的入会申请（可在上方修改公告或成员页任免/踢人）");
+                    return;
+                }
+                for (int index = 0; index < myGuild.Applicants.Count; index++)
+                {
+                    GuildMemberEntry applicant = myGuild.Applicants[index];
+                    long targetId = applicant.RoleId;
+                    string profName = ConfigManager.GetProfession(applicant.Profession)?.Name ?? "冒险者";
+                    MmoModalHelper.AddActionRow(
+                        _listContent,
+                        $"[申请] {applicant.Name} · {profName} Lv.{applicant.Level}",
+                        $"角色 ID：{applicant.RoleId} | 战力 {applicant.CombatPower}",
+                        "同意入会",
+                        MmoModalHelper.ColBtnSuccess,
+                        () => NetClient.Send(new GuildManageReq { ActionType = 1, TargetRoleId = targetId }),
+                        "拒绝",
+                        MmoModalHelper.ColBtnDanger,
+                        () => NetClient.Send(new GuildManageReq { ActionType = 2, TargetRoleId = targetId }));
+                }
+                return;
+            }
 
             MmoModalHelper.AddActionButton(_actionBar, "金币捐献", MmoModalHelper.ColBtnPrimary, () => NetClient.Send(new GuildDonateReq { DonateType = 1 }), 116f);
             MmoModalHelper.AddActionButton(_actionBar, "钻石捐献", MmoModalHelper.ColBtnGold, () => NetClient.Send(new GuildDonateReq { DonateType = 2 }), 116f);
@@ -102,10 +156,40 @@ namespace SimpleRustActor.HotUpdate.Modules.Guild
                     GuildMemberEntry member = myGuild.Members[index];
                     string posName = member.Position == 4 ? "会长" : (member.Position == 3 ? "副会长" : (member.Position == 2 ? "长老" : "成员"));
                     string profName = ConfigManager.GetProfession(member.Profession)?.Name ?? "冒险者";
-                    MmoModalHelper.AddInfoRow(
-                        _listContent,
-                        $"[{posName}] {member.Name} · {profName} Lv.{member.Level} ({(member.Online ? "在线" : "离线")})",
-                        $"战力 {member.CombatPower} | 累计贡献 {member.TotalDonate}");
+                    string title = $"[{posName}] {member.Name} · {profName} Lv.{member.Level} ({(member.Online ? "在线" : "离线")})";
+                    string sub = $"战力 {member.CombatPower} | 累计贡献 {member.TotalDonate}";
+
+                    if (canManage && member.RoleId != myRoleId && member.Position < myPosition)
+                    {
+                        long targetId = member.RoleId;
+                        bool canTransferLeader = myPosition == 4 && member.Position == 3;
+                        int nextPos = member.Position < 3 ? member.Position + 1 : 1;
+                        string promoteLabel = canTransferLeader ? "转让会长" : (nextPos > member.Position ? "升职" : "降为成员");
+                        MmoModalHelper.AddActionRow(
+                            _listContent,
+                            title,
+                            sub,
+                            promoteLabel,
+                            MmoModalHelper.ColBtnGold,
+                            () =>
+                            {
+                                if (canTransferLeader)
+                                {
+                                    NetClient.Send(new GuildManageReq { ActionType = 6, TargetRoleId = targetId });
+                                }
+                                else
+                                {
+                                    NetClient.Send(new GuildManageReq { ActionType = 4, TargetRoleId = targetId, NewPosition = nextPos });
+                                }
+                            },
+                            "踢出",
+                            MmoModalHelper.ColBtnDanger,
+                            () => NetClient.Send(new GuildManageReq { ActionType = 3, TargetRoleId = targetId }));
+                    }
+                    else
+                    {
+                        MmoModalHelper.AddInfoRow(_listContent, title, sub);
+                    }
                 }
             }
             else if (ConfigManager.Tables != null)
@@ -137,6 +221,12 @@ namespace SimpleRustActor.HotUpdate.Modules.Guild
                 return;
             }
             NetClient.Send(new GuildCreateReq { Name = name, Notice = notice });
+        }
+
+        private void OnClickUpdateNotice()
+        {
+            string notice = _manageNoticeInput != null ? FormatUtil.Trim(_manageNoticeInput.text) : string.Empty;
+            NetClient.Send(new GuildManageReq { ActionType = 5, Notice = notice });
         }
     }
 }

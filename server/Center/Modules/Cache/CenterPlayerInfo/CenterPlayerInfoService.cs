@@ -63,6 +63,14 @@ public sealed class CenterPlayerInfoService : IService
     }
 
     /*
+     功能：（Center 好友等领域 -> CenterPlayerInfoService）获取推荐好友玩家摘要列表（优先在线玩家，不足时从缓存与数据库补充）。
+     */
+    public Task<List<CenterPlayerSummary>> GetRecommendPlayersAsync(HashSet<long> excludedRoleIds, int limit)
+    {
+        return _playerInfoManager.GetRecommendPlayersAsync(excludedRoleIds, limit);
+    }
+
+    /*
      功能：（Center 各领域并发只读上下文）查询指定角色的实时在线快照（离线返回 null）。
      */
     public CenterPlayerSummary? TryGetOnlineSnapshot(long roleId)

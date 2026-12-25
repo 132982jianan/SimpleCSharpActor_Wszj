@@ -8,6 +8,7 @@ using SimpleRustActor.HotUpdate.Modules.BagEquip;
 using SimpleRustActor.HotUpdate.Modules.Chat;
 using SimpleRustActor.HotUpdate.Modules.Clock;
 using SimpleRustActor.HotUpdate.Modules.DungeonPvp;
+using SimpleRustActor.HotUpdate.Modules.Friend;
 using SimpleRustActor.HotUpdate.Modules.Gm;
 using SimpleRustActor.HotUpdate.Modules.Growth;
 using SimpleRustActor.HotUpdate.Modules.Guild;
@@ -40,12 +41,14 @@ namespace SimpleRustActor.HotUpdate.Modules
             () => UIManager.Register<DungeonPvpModalUI>(UIWindowConst.DungeonPvpModalUI),
             () => UIManager.Register<GuildModalUI>(UIWindowConst.GuildModalUI),
             () => UIManager.Register<TeamModalUI>(UIWindowConst.TeamModalUI),
+            () => UIManager.Register<FriendModalUI>(UIWindowConst.FriendModalUI),
             () => UIManager.Register<AuctionModalUI>(UIWindowConst.AuctionModalUI),
             () => UIManager.Register<ShopModalUI>(UIWindowConst.ShopModalUI),
             () => UIManager.Register<MailModalUI>(UIWindowConst.MailModalUI),
             () => UIManager.Register<ActivityModalUI>(UIWindowConst.ActivityModalUI),
             () => UIManager.Register<RankModalUI>(UIWindowConst.RankModalUI),
             () => UIManager.Register<GmModalUI>(UIWindowConst.GmModalUI),
+            () => UIManager.Register<SceneToolsModalUI>(UIWindowConst.SceneToolsModalUI),
         };
 
         public static int RegisteredWindowCount

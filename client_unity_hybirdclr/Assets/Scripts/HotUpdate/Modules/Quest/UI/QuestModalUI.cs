@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace SimpleRustActor.HotUpdate.Modules.Quest
 {
     /*
-     功能：独立「任务日志」系统窗口（展示主线/支线/日常进度、NPC 对话推进与领奖）。
+     功能：独立「任务日志」系统窗口（支持当前进行中任务追踪、NPC 对话推进、领奖以及接取新任务）。
      */
     public sealed class QuestModalUI : BaseUI
     {
@@ -20,6 +20,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Quest
         private Transform _tabBar;
         private Transform _actionBar;
         private Transform _listContent;
+        private int _activeTab;
 
         public override void OnInit()
         {
@@ -47,16 +48,31 @@ namespace SimpleRustActor.HotUpdate.Modules.Quest
 
             if (_subtitleText != null)
             {
-                _subtitleText.text = $"当前追踪任务数：{role.Quests.Count} | 完成主线可解锁更多区域与丰厚奖励";
+                _subtitleText.text = $"当前追踪任务数：{role.Quests.Count} | 完成主线与支线任务可获取丰厚金币与经验奖励";
             }
 
             MmoModalHelper.ClearContainer(_tabBar);
             MmoModalHelper.ClearContainer(_actionBar);
             MmoModalHelper.ClearContainer(_listContent);
 
+            MmoModalHelper.AddTabButton(_tabBar, $"进行中 ({role.Quests.Count})", _activeTab == 0, () => { _activeTab = 0; RefreshView(); });
+            MmoModalHelper.AddTabButton(_tabBar, "可接取任务", _activeTab == 1, () => { _activeTab = 1; RefreshView(); });
+
+            if (_activeTab == 0)
+            {
+                RenderActiveQuests(role);
+            }
+            else
+            {
+                RenderAvailableQuests(role);
+            }
+        }
+
+        private void RenderActiveQuests(RoleDetail role)
+        {
             if (role.Quests.Count == 0)
             {
-                MmoModalHelper.AddInfoRow(_listContent, "暂无进行中的任务");
+                MmoModalHelper.AddInfoRow(_listContent, "暂无进行中的任务，可前往「可接取任务」页签接取新任务");
                 return;
             }
 
@@ -90,7 +106,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Quest
                             $"前往主城与 NPC #{npcId} 对话 | {rewardDesc}",
                             "对话 NPC",
                             MmoModalHelper.ColBtnPrimary,
-                            () => NetClient.Send(new QuestTalkNpcReq { NpcId = npcId }));
+                            () => NetClient.Send(new QuestTalkNpcReq { NpcId = npcId, QuestId = capturedQuestId }));
                     }
                     else
                     {
@@ -107,6 +123,32 @@ namespace SimpleRustActor.HotUpdate.Modules.Quest
                 {
                     MmoModalHelper.AddInfoRow(_listContent, $"{title}（已领奖）", rewardDesc);
                 }
+            }
+        }
+
+        private void RenderAvailableQuests(RoleDetail role)
+        {
+            if (ConfigManager.Tables == null) return;
+            int availableCount = 0;
+            foreach (cfg.QuestConfig questCfg in ConfigManager.Tables.TbQuestConfig.DataList)
+            {
+                bool alreadyOwned = role.Quests.Exists(item => item.QuestId == questCfg.QuestId);
+                if (alreadyOwned) continue;
+                availableCount++;
+
+                int capturedQuestId = questCfg.QuestId;
+                MmoModalHelper.AddActionRow(
+                    _listContent,
+                    $"[可接取] {questCfg.Name}",
+                    $"目标数量 {questCfg.TargetCount} | 奖励：金币 {questCfg.RewardGold} / 经验 {questCfg.RewardExp}",
+                    "接取任务",
+                    MmoModalHelper.ColBtnSuccess,
+                    () => NetClient.Send(new QuestAcceptReq { QuestId = capturedQuestId }));
+            }
+
+            if (availableCount == 0)
+            {
+                MmoModalHelper.AddInfoRow(_listContent, "当前所有配置任务均已接取或完成！");
             }
         }
     }

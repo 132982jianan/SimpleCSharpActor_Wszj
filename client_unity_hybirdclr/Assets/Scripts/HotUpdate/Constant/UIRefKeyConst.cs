@@ -40,11 +40,13 @@ namespace SimpleRustActor.HotUpdate.Constant
         public const string EmptyText = "EmptyText";
 
         // WorldHudUI
+        public const string HudRoleProfileButton = "HudRoleProfileButton";
         public const string HudRoleInfoText = "HudRoleInfoText";
         public const string HudCurrencyText = "HudCurrencyText";
         public const string HudMapInfoText = "HudMapInfoText";
         public const string HudClockText = "HudClockText";
         public const string HudChatLogText = "HudChatLogText";
+        public const string HudChatChannelButton = "HudChatChannelButton";
         public const string HudChatInput = "HudChatInput";
         public const string HudChatSendButton = "HudChatSendButton";
         public const string HudAutoFightButton = "HudAutoFightButton";
@@ -59,6 +61,7 @@ namespace SimpleRustActor.HotUpdate.Constant
         public const string HudMap102Button = "HudMap102Button";
         public const string HudMap103Button = "HudMap103Button";
         public const string HudCrossButton = "HudCrossButton";
+        public const string HudSceneToolsButton = "HudSceneToolsButton";
 
         // WorldHudUI - 12 大独立系统入口按钮
         public const string HudBagButton = "HudBagButton";
@@ -69,6 +72,7 @@ namespace SimpleRustActor.HotUpdate.Constant
         public const string HudTeamButton = "HudTeamButton";
         public const string HudAuctionButton = "HudAuctionButton";
         public const string HudShopButton = "HudShopButton";
+        public const string HudFriendButton = "HudFriendButton";
         public const string HudMailButton = "HudMailButton";
         public const string HudActivityButton = "HudActivityButton";
         public const string HudRankButton = "HudRankButton";

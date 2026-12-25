@@ -180,6 +180,83 @@ public sealed class CenterPlayerInfoManager
     }
 
     /*
+     功能：（Center 好友等领域 -> CenterPlayerInfoManager）获取推荐玩家摘要列表：优先随机选取全服在线玩家，不足时从已缓存离线角色与 MongoDB 最近登录角色补齐。
+     */
+    public async Task<List<CenterPlayerSummary>> GetRecommendPlayersAsync(HashSet<long> excludedRoleIds, int limit)
+    {
+        var maxCount = Math.Clamp(limit, 1, 20);
+        var onlineCandidates = new List<CenterPlayerSummary>();
+        var offlineCandidates = new List<CenterPlayerSummary>();
+
+        foreach (var playerInfo in _players.Values)
+        {
+            if (playerInfo.RoleId <= 0L || excludedRoleIds.Contains(playerInfo.RoleId))
+            {
+                continue;
+            }
+            if (playerInfo.Online)
+            {
+                onlineCandidates.Add(playerInfo);
+            }
+            else
+            {
+                offlineCandidates.Add(playerInfo);
+            }
+        }
+
+        ShuffleCandidates(onlineCandidates);
+        ShuffleCandidates(offlineCandidates);
+
+        var selectedPlayers = new List<CenterPlayerSummary>(maxCount);
+        var selectedRoleIds = new HashSet<long>(excludedRoleIds);
+
+        foreach (var onlineCandidate in onlineCandidates)
+        {
+            if (selectedPlayers.Count >= maxCount)
+            {
+                return selectedPlayers;
+            }
+            if (selectedRoleIds.Add(onlineCandidate.RoleId))
+            {
+                selectedPlayers.Add(onlineCandidate);
+            }
+        }
+
+        foreach (var offlineCandidate in offlineCandidates)
+        {
+            if (selectedPlayers.Count >= maxCount)
+            {
+                return selectedPlayers;
+            }
+            if (selectedRoleIds.Add(offlineCandidate.RoleId))
+            {
+                selectedPlayers.Add(offlineCandidate);
+            }
+        }
+
+        var remainCount = maxCount - selectedPlayers.Count;
+        var filterDefinition = Builders<DbRole>.Filter.And(
+            Builders<DbRole>.Filter.Eq(dbRole => dbRole.Deleted, false),
+            Builders<DbRole>.Filter.Nin(dbRole => dbRole.RoleId, selectedRoleIds));
+        var dbRoles = await GameDb.Global.DbRole.Raw
+            .Find(filterDefinition)
+            .SortByDescending(dbRole => dbRole.LastLoginAt)
+            .Limit(remainCount)
+            .ToListAsync();
+
+        foreach (var dbRole in dbRoles)
+        {
+            var cachedPlayer = _players.GetOrAdd(dbRole.RoleId, _ => BuildOfflinePlayerInfo(dbRole));
+            if (selectedRoleIds.Add(cachedPlayer.RoleId))
+            {
+                selectedPlayers.Add(cachedPlayer);
+            }
+        }
+
+        return selectedPlayers;
+    }
+
+    /*
      功能：（Center 并发只读上下文）查询指定角色的实时在线快照（离线时返回 null）。
      */
     public CenterPlayerSummary? TryGetOnlineSnapshot(long roleId)
@@ -277,6 +354,18 @@ public sealed class CenterPlayerInfoManager
             TeamId = teamId,
             Online = true
         };
+    }
+
+    /*
+     功能：（CenterPlayerInfoManager 内部工具）使用 Fisher-Yates 原地洗牌，保证每次换一批推荐顺序有变化。
+     */
+    private static void ShuffleCandidates(List<CenterPlayerSummary> candidates)
+    {
+        for (var index = candidates.Count - 1; index > 0; index--)
+        {
+            var swapIndex = Random.Shared.Next(index + 1);
+            (candidates[index], candidates[swapIndex]) = (candidates[swapIndex], candidates[index]);
+        }
     }
 
     /*

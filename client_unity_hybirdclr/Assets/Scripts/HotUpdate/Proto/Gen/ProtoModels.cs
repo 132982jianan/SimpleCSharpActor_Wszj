@@ -4708,6 +4708,10 @@ namespace SimpleRustActor.HotUpdate.Proto
         [ProtoMember(4)]
         public List<FriendEntry> Blacklist { get; set; } = new List<FriendEntry>();
 
+        /// <summary>推荐好友列表（优先在线玩家，其次最近活跃玩家）</summary>
+        [ProtoMember(5)]
+        public List<FriendEntry> Recommends { get; set; } = new List<FriendEntry>();
+
     }
 
     /// <summary>好友操作（1=发起申请 2=同意申请 3=拒绝申请 4=删除好友 5=拉黑 6=移除黑名单 7=赠礼加好感）（来源：social_chat.proto）</summary>

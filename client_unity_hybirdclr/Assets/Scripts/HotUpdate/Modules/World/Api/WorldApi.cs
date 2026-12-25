@@ -72,5 +72,15 @@ namespace SimpleRustActor.HotUpdate.Modules.World
         {
             return NetClient.Send(new MapInterruptSkillReq());
         }
+
+        public static bool SetPkMode(int pkMode)
+        {
+            return NetClient.Send(new MapSetPkModeReq { PkMode = pkMode });
+        }
+
+        public static bool InspectPlayer(long targetRoleId)
+        {
+            return NetClient.Send(new MapInspectPlayerReq { TargetRoleId = targetRoleId });
+        }
     }
 }

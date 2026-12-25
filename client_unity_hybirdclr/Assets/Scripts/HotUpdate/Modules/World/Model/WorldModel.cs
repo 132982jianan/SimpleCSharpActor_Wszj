@@ -5,7 +5,7 @@ using UnityEngine;
 namespace SimpleRustActor.HotUpdate.Modules.World
 {
     /*
-     功能：当前 3D 场景状态、分线信息与九宫格 AOI 实体表数据模型。
+     功能：当前 3D 场景状态、分线信息、战斗属性同步、观摩详情与九宫格 AOI 实体表数据模型。
      */
     public static class WorldModel
     {
@@ -16,7 +16,14 @@ namespace SimpleRustActor.HotUpdate.Modules.World
         public static bool IsCross { get; set; }
         public static bool IsSafeZone { get; set; }
         public static long SelfEntityId { get; set; }
+        public static int PkMode { get; set; }
         public static readonly Dictionary<long, MapEntityBrief> Entities = new Dictionary<long, MapEntityBrief>();
+        public static List<MapLineInfo> AvailableLines { get; set; } = new List<MapLineInfo>();
+        public static MapInspectPlayerResp LastInspectResult { get; set; }
+        public static MapDungeonStatePush LatestDungeonState { get; set; }
+        public static WorldBossStatusPush LatestBossStatus { get; set; }
+        public static readonly Dictionary<int, SkillCooldownEntry> SkillCooldowns = new Dictionary<int, SkillCooldownEntry>();
+        public static readonly Dictionary<int, long> SelfAttrs = new Dictionary<int, long>();
 
         public static void SetEntered(MapEnterResp enterResp)
         {
@@ -27,6 +34,10 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             IsCross = enterResp.IsCross;
             IsSafeZone = enterResp.IsSafeZone;
             SelfEntityId = enterResp.Self != null ? enterResp.Self.EntityId : 0L;
+            if (enterResp.Self != null)
+            {
+                PkMode = enterResp.Self.PkMode;
+            }
             Entities.Clear();
 
             if (enterResp.Entities != null)
@@ -74,7 +85,14 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             IsCross = false;
             IsSafeZone = false;
             SelfEntityId = 0L;
+            PkMode = 0;
             Entities.Clear();
+            AvailableLines.Clear();
+            LastInspectResult = null;
+            LatestDungeonState = null;
+            LatestBossStatus = null;
+            SkillCooldowns.Clear();
+            SelfAttrs.Clear();
         }
     }
 }

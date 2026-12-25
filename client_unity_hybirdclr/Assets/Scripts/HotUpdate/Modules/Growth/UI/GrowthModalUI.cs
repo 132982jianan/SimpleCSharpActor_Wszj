@@ -80,13 +80,37 @@ namespace SimpleRustActor.HotUpdate.Modules.Growth
                 SkillSlotEntry skill = role.Skills[index];
                 cfg.SkillConfig cfg = ConfigManager.GetSkill(skill.SkillId);
                 int capturedId = skill.SkillId;
-                MmoModalHelper.AddActionRow(
-                    _listContent,
-                    $"[技能] {(cfg != null ? cfg.Name : $"技能#{skill.SkillId}")} Lv.{skill.Level}",
-                    cfg != null ? cfg.Desc : string.Empty,
-                    "升级技能",
-                    MmoModalHelper.ColBtnPrimary,
-                    () => NetClient.Send(new SkillUpgradeReq { SkillId = capturedId }));
+                bool isPassiveOrAura = cfg != null && (cfg.Category == 3 || cfg.Category == 4);
+                if (isPassiveOrAura)
+                {
+                    bool nextEnabled = !skill.PassiveEnabled;
+                    string stateText = skill.PassiveEnabled ? "已开启" : "已关闭";
+                    MmoModalHelper.AddActionRow(
+                        _listContent,
+                        $"[被动] {(cfg != null ? cfg.Name : $"技能#{skill.SkillId}")} Lv.{skill.Level}（{stateText}）",
+                        cfg != null ? cfg.Desc : string.Empty,
+                        "升级技能",
+                        MmoModalHelper.ColBtnPrimary,
+                        () => NetClient.Send(new SkillUpgradeReq { SkillId = capturedId }),
+                        skill.PassiveEnabled ? "关闭被动" : "开启被动",
+                        skill.PassiveEnabled ? MmoModalHelper.ColBtnDanger : MmoModalHelper.ColBtnSuccess,
+                        () => NetClient.Send(new SkillTogglePassiveReq { SkillId = capturedId, Enabled = nextEnabled }));
+                }
+                else
+                {
+                    string slotText = skill.ShortcutSlot > 0 ? $"快捷栏 #{skill.ShortcutSlot}" : "未装配";
+                    int nextSlot = skill.ShortcutSlot >= 4 ? 0 : (skill.ShortcutSlot + 1);
+                    MmoModalHelper.AddActionRow(
+                        _listContent,
+                        $"[技能] {(cfg != null ? cfg.Name : $"技能#{skill.SkillId}")} Lv.{skill.Level}（{slotText}）",
+                        cfg != null ? cfg.Desc : string.Empty,
+                        "升级技能",
+                        MmoModalHelper.ColBtnPrimary,
+                        () => NetClient.Send(new SkillUpgradeReq { SkillId = capturedId }),
+                        nextSlot > 0 ? $"装至槽{nextSlot}" : "卸下槽位",
+                        MmoModalHelper.ColBtnGold,
+                        () => NetClient.Send(new SkillEquipSlotReq { SkillId = capturedId, ShortcutSlot = nextSlot }));
+                }
             }
 
             if (ConfigManager.Tables != null)

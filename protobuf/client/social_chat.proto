@@ -7,10 +7,11 @@ import "error.proto";
 // 查询好友/黑名单/申请列表
 message FriendListReq {}
 message FriendListResp {
-  ErrorCode code = 1;                 // 错误码
-  repeated FriendEntry friends = 2;   // 好友列表
-  repeated FriendEntry requests = 3;  // 待处理好友申请
-  repeated FriendEntry blacklist = 4; // 黑名单
+  ErrorCode code = 1;                  // 错误码
+  repeated FriendEntry friends = 2;    // 好友列表
+  repeated FriendEntry requests = 3;   // 待处理好友申请
+  repeated FriendEntry blacklist = 4;  // 黑名单
+  repeated FriendEntry recommends = 5; // 推荐好友列表（优先在线玩家，其次最近活跃玩家）
 }
 
 // 好友操作（1=发起申请 2=同意申请 3=拒绝申请 4=删除好友 5=拉黑 6=移除黑名单 7=赠礼加好感）

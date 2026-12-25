@@ -1,7 +1,10 @@
+using System.Collections.Generic;
 using SimpleRustActor.HotUpdate.CombatFx;
 using SimpleRustActor.HotUpdate.Constant;
 using SimpleRustActor.HotUpdate.Core;
 using SimpleRustActor.HotUpdate.FSM;
+using SimpleRustActor.HotUpdate.Modules.Chat;
+using SimpleRustActor.HotUpdate.Modules.Player;
 using SimpleRustActor.HotUpdate.Net;
 using SimpleRustActor.HotUpdate.Proto;
 using SimpleRustActor.HotUpdate.Scene3D;
@@ -9,7 +12,7 @@ using SimpleRustActor.HotUpdate.Scene3D;
 namespace SimpleRustActor.HotUpdate.Modules.World
 {
     /*
-     功能：3D 场景进图、AOI 实体同步、位置纠偏、技能释放与 Buff 变更控制器。
+     功能：3D 场景进图、AOI 实体同步、位置纠偏、分线/PK/观摩、副本进度与战斗施法控制器。
      */
     public static class WorldCtrl
     {
@@ -18,6 +21,17 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             EventBus.On(EventConst.SessionResetEvent, OnEventSessionReset);
 
             NetClient.AddMsgListener<MapEnterResp>(OnMsgMapEnterResp);
+            NetClient.AddMsgListener<MapMoveResp>(OnMsgMapMoveResp);
+            NetClient.AddMsgListener<MapChangeMapResp>(OnMsgMapChangeMapResp);
+            NetClient.AddMsgListener<MapLineListResp>(OnMsgMapLineListResp);
+            NetClient.AddMsgListener<MapSwitchLineResp>(OnMsgMapSwitchLineResp);
+            NetClient.AddMsgListener<MapPickItemResp>(OnMsgMapPickItemResp);
+            NetClient.AddMsgListener<MapRespawnResp>(OnMsgMapRespawnResp);
+            NetClient.AddMsgListener<MapSetPkModeResp>(OnMsgMapSetPkModeResp);
+            NetClient.AddMsgListener<MapInspectPlayerResp>(OnMsgMapInspectPlayerResp);
+            NetClient.AddMsgListener<MapUseSkillResp>(OnMsgMapUseSkillResp);
+            NetClient.AddMsgListener<MapDodgeRollResp>(OnMsgMapDodgeRollResp);
+            NetClient.AddMsgListener<MapInterruptSkillResp>(OnMsgMapInterruptSkillResp);
             NetClient.AddMsgListener<MapSwitchPush>(OnMsgMapSwitchPush);
             NetClient.AddMsgListener<MapEntityEnterPush>(OnMsgEntityEnterPush);
             NetClient.AddMsgListener<MapEntityLeavePush>(OnMsgEntityLeavePush);
@@ -25,9 +39,12 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             NetClient.AddMsgListener<MapCorrectPosPush>(OnMsgMapCorrectPosPush);
             NetClient.AddMsgListener<MapEntityStatPush>(OnMsgEntityStatPush);
             NetClient.AddMsgListener<MapPlayerDeadPush>(OnMsgPlayerDeadPush);
+            NetClient.AddMsgListener<MapDungeonStatePush>(OnMsgMapDungeonStatePush);
             NetClient.AddMsgListener<MapSkillCastPush>(OnMsgSkillCastPush);
             NetClient.AddMsgListener<MapSkillEffectPush>(OnMsgSkillEffectPush);
             NetClient.AddMsgListener<MapBuffChangePush>(OnMsgBuffChangePush);
+            NetClient.AddMsgListener<MapNumericSyncPush>(OnMsgNumericSyncPush);
+            NetClient.AddMsgListener<MapSkillStatePush>(OnMsgSkillStatePush);
         }
 
         private static void OnEventSessionReset()
@@ -45,7 +62,125 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             }
             WorldModel.SetEntered(resp);
             MmoSceneManager.LoadMapScene(resp);
+            ChatApi.GetHistory(ChatModel.ActiveChannel);
             EventBus.Emit(EventConst.WorldEnteredEvent);
+        }
+
+        private static void OnMsgMapMoveResp(MapMoveResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+            }
+        }
+
+        private static void OnMsgMapChangeMapResp(MapChangeMapResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+            }
+        }
+
+        private static void OnMsgMapLineListResp(MapLineListResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+                return;
+            }
+            WorldModel.LineId = resp.CurrentLineId;
+            WorldModel.AvailableLines = resp.Lines ?? new List<MapLineInfo>();
+            EventBus.Emit(EventConst.WorldLinesUpdatedEvent);
+        }
+
+        private static void OnMsgMapSwitchLineResp(MapSwitchLineResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+                return;
+            }
+            ToastManager.Show($"已切换至第 {resp.TargetLineId} 分线", ToastKindConst.Ok);
+        }
+
+        private static void OnMsgMapPickItemResp(MapPickItemResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+            }
+        }
+
+        private static void OnMsgMapRespawnResp(MapRespawnResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+            }
+        }
+
+        private static void OnMsgMapSetPkModeResp(MapSetPkModeResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+                return;
+            }
+            WorldModel.PkMode = resp.PkMode;
+            if (PlayerModel.Role != null)
+            {
+                PlayerModel.Role.PkMode = resp.PkMode;
+            }
+            string pkName = resp.PkMode == 0 ? "和平" : (resp.PkMode == 1 ? "队盟" : "全体");
+            ToastManager.Show($"PK 模式已切换为：{pkName}", ToastKindConst.Ok);
+            EventBus.Emit(EventConst.PlayerUpdatedEvent);
+        }
+
+        private static void OnMsgMapInspectPlayerResp(MapInspectPlayerResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+                return;
+            }
+            WorldModel.LastInspectResult = resp;
+            EventBus.Emit(EventConst.InspectPlayerUpdatedEvent);
+        }
+
+        private static void OnMsgMapUseSkillResp(MapUseSkillResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+                return;
+            }
+            if (resp.SkillId > 0)
+            {
+                WorldModel.SkillCooldowns[resp.SkillId] = new SkillCooldownEntry
+                {
+                    SkillId = resp.SkillId,
+                    ReadyAtMillis = resp.ReadyAtMillis,
+                };
+            }
+        }
+
+        private static void OnMsgMapDodgeRollResp(MapDodgeRollResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+            }
+        }
+
+        private static void OnMsgMapInterruptSkillResp(MapInterruptSkillResp resp)
+        {
+            if (resp.Code != ErrorCode.ErrOk)
+            {
+                ToastManager.Show(ErrorText.Get(resp.Code), ToastKindConst.Error);
+                return;
+            }
+            ToastManager.Show("已取消当前施法", ToastKindConst.Info);
         }
 
         private static void OnMsgMapSwitchPush(MapSwitchPush _)
@@ -119,6 +254,24 @@ namespace SimpleRustActor.HotUpdate.Modules.World
             WorldApi.Respawn(respawnType: 1);
         }
 
+        private static void OnMsgMapDungeonStatePush(MapDungeonStatePush push)
+        {
+            WorldModel.LatestDungeonState = push;
+            if (push.Stage == 3)
+            {
+                ToastManager.Show($"副本通关胜利！星级 {push.StarRating}★", ToastKindConst.Ok);
+            }
+            else if (push.Stage == 4)
+            {
+                ToastManager.Show("副本挑战失败", ToastKindConst.Error);
+            }
+            else if (push.Stage == 2 && push.CurrentWave > 0)
+            {
+                ToastManager.Show($"副本波次 {push.CurrentWave}/{push.TotalWaves} | 进度 {push.KilledMonsters}/{push.TargetMonsters}", ToastKindConst.Info);
+            }
+            EventBus.Emit(EventConst.DungeonProgressEvent, push);
+        }
+
         private static void OnMsgSkillCastPush(MapSkillCastPush push)
         {
             MmoSceneManager.NotifySkillCast(push.CasterEntityId);
@@ -147,6 +300,38 @@ namespace SimpleRustActor.HotUpdate.Modules.World
         private static void OnMsgBuffChangePush(MapBuffChangePush push)
         {
             EventBus.Emit(EventConst.CombatBuffChangedEvent, push);
+        }
+
+        private static void OnMsgNumericSyncPush(MapNumericSyncPush push)
+        {
+            if (WorldModel.Entities.TryGetValue(push.EntityId, out MapEntityBrief brief))
+            {
+                brief.Shield = push.Shield;
+                brief.StateFlags = push.StateFlags;
+                brief.MoveSpeed = push.MoveSpeed;
+            }
+            if (push.EntityId == WorldModel.SelfEntityId && push.Attrs != null)
+            {
+                for (int index = 0; index < push.Attrs.Count; index++)
+                {
+                    IntPair pair = push.Attrs[index];
+                    WorldModel.SelfAttrs[pair.Key] = pair.Value;
+                }
+            }
+            EventBus.Emit(EventConst.WorldEntitiesChangedEvent);
+        }
+
+        private static void OnMsgSkillStatePush(MapSkillStatePush push)
+        {
+            if (push.States == null)
+            {
+                return;
+            }
+            for (int index = 0; index < push.States.Count; index++)
+            {
+                SkillCooldownEntry entry = push.States[index];
+                WorldModel.SkillCooldowns[entry.SkillId] = entry;
+            }
         }
     }
 }
