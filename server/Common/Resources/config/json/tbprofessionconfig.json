@@ -1,0 +1,94 @@
+[
+  {
+    "id": 1,
+    "name": "战士",
+    "baseHp": 1800,
+    "baseMp": 400,
+    "baseAttack": 145,
+    "baseMagicAttack": 60,
+    "baseArmorP": 90,
+    "baseArmorM": 65,
+    "baseCritRate": 150,
+    "moveSpeed": 550,
+    "birthMapId": 101,
+    "spawnX": 50,
+    "spawnZ": 50,
+    "initSkillIds": [
+      1001,
+      1002,
+      1003,
+      1004,
+      1005,
+      1006
+    ]
+  },
+  {
+    "id": 2,
+    "name": "法师",
+    "baseHp": 1250,
+    "baseMp": 900,
+    "baseAttack": 65,
+    "baseMagicAttack": 170,
+    "baseArmorP": 55,
+    "baseArmorM": 95,
+    "baseCritRate": 180,
+    "moveSpeed": 520,
+    "birthMapId": 101,
+    "spawnX": 50,
+    "spawnZ": 50,
+    "initSkillIds": [
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006
+    ]
+  },
+  {
+    "id": 3,
+    "name": "刺客",
+    "baseHp": 1400,
+    "baseMp": 550,
+    "baseAttack": 165,
+    "baseMagicAttack": 80,
+    "baseArmorP": 65,
+    "baseArmorM": 60,
+    "baseCritRate": 260,
+    "moveSpeed": 600,
+    "birthMapId": 101,
+    "spawnX": 50,
+    "spawnZ": 50,
+    "initSkillIds": [
+      3001,
+      3002,
+      3003,
+      3004,
+      3005,
+      3006
+    ]
+  },
+  {
+    "id": 4,
+    "name": "弓手",
+    "baseHp": 1350,
+    "baseMp": 600,
+    "baseAttack": 155,
+    "baseMagicAttack": 85,
+    "baseArmorP": 60,
+    "baseArmorM": 65,
+    "baseCritRate": 220,
+    "moveSpeed": 580,
+    "birthMapId": 101,
+    "spawnX": 50,
+    "spawnZ": 50,
+    "initSkillIds": [
+      4001,
+      4002,
+      4003,
+      4004,
+      4005,
+      4006
+    ]
+  }
+]

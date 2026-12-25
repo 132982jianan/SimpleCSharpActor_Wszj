@@ -1,0 +1,20 @@
+<linker>
+  <!-- HybridCLR 与 protobuf-net / Newtonsoft.Json / AOT 底座防裁剪白名单 -->
+  <assembly fullname="protobuf-net" preserve="all" />
+  <assembly fullname="protobuf-net.Core" preserve="all" />
+  <assembly fullname="System.Collections.Immutable" preserve="all" />
+  <assembly fullname="System.Runtime.CompilerServices.Unsafe" preserve="all" />
+  <assembly fullname="Newtonsoft.Json" preserve="all" />
+  <assembly fullname="SimpleRustActor.AOT" preserve="all" />
+  <assembly fullname="HybridCLR.Runtime" preserve="all" />
+
+  <!-- 网络加密与 WebSocket 基础 BCL 防裁剪 -->
+  <assembly fullname="System">
+    <type fullname="System.Net.WebSockets.*" preserve="all" />
+  </assembly>
+  <assembly fullname="mscorlib">
+    <type fullname="System.Security.Cryptography.*" preserve="all" />
+    <type fullname="System.Collections.Generic.*" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.UI" preserve="all" />
+</linker>

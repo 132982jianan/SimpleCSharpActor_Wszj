@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package rpc;
+
+// Game 节点（normal 与 cross 同构）内部 gRPC 服务
+service GameRpcService {
+  rpc KickAccount (GameKickAccountAsk) returns (GameKickAccountAnswer);
+  rpc PushToPlayer (GamePushToPlayerAsk) returns (GamePushToPlayerAnswer);
+  rpc BroadcastOnline (GameBroadcastOnlineAsk) returns (GameBroadcastOnlineAnswer);
+  rpc PrepareTransferIn (GamePrepareTransferInAsk) returns (GamePrepareTransferInAnswer);
+  rpc CreateDynamicMap (GameCreateDynamicMapAsk) returns (GameCreateDynamicMapAnswer);
+  rpc RouteMapLine (GameRouteMapLineAsk) returns (GameRouteMapLineAnswer);
+  rpc QueryMapLines (GameQueryMapLinesAsk) returns (GameQueryMapLinesAnswer);
+  rpc ReleaseLineReservation (GameReleaseLineReserveAsk) returns (GameReleaseLineReserveAnswer);
+  rpc NotifyCrossTransfer (GameNotifyCrossTransferAsk) returns (GameNotifyCrossTransferAnswer);
+}
+
+message GameKickAccountAsk {
+  string accountId = 1;
+  int32 reason = 2;
+  string message = 3;
+}
+
+message GameKickAccountAnswer {
+  bool ok = 1;
+  bool wasOnline = 2;
+}
+
+message GamePushToPlayerAsk {
+  int64 roleId = 1;
+  int32 msgId = 2;
+  bytes body = 3;
+}
+
+message GamePushToPlayerAnswer {
+  bool ok = 1;
+}
+
+message GameBroadcastOnlineAsk {
+  int32 sectorId = 1; // 0=本节点全部玩家
+  int32 msgId = 2;
+  bytes body = 3;
+}
+
+message GameBroadcastOnlineAnswer {
+  bool ok = 1;
+  int32 count = 2;
+}
+
+// 极简直连切服：仅传轻量路由参数，绝不传 DbRole 大快照（目标服直接从同一 MongoDB 重新 Load）
+message GamePrepareTransferInAsk {
+  string accountId = 1;
+  string loginName = 2;
+  int64 roleId = 3;
+  int32 sectorId = 4;
+  int64 transferEpoch = 5;
+  int32 targetMapId = 6;
+  int64 targetMapInstanceId = 7;
+  int32 targetLineId = 8;
+  float spawnX = 9;
+  float spawnY = 10;
+  float spawnZ = 11;
+  string reservationToken = 12;
+}
+
+message GamePrepareTransferInAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string transferToken = 3;
+  string targetWsUrl = 4;
+}
+
+message GameCreateDynamicMapAsk {
+  int32 mapId = 1;
+  int32 dungeonId = 2;
+  int32 dungeonType = 3;
+  int32 towerFloor = 4;
+  int64 creatorRoleId = 5;
+}
+
+message GameCreateDynamicMapAnswer {
+  bool ok = 1;
+  int64 mapInstanceId = 2;
+  int32 lineId = 3;
+  float spawnX = 4;
+  float spawnY = 5;
+  float spawnZ = 6;
+}
+
+message GameRouteMapLineAsk {
+  int32 mapId = 1;
+  int32 preferredLineId = 2;
+}
+
+message GameRouteMapLineAnswer {
+  bool ok = 1;
+  int64 mapInstanceId = 2;
+  int32 lineId = 3;
+  string reservationToken = 4;
+  float spawnX = 5;
+  float spawnY = 6;
+  float spawnZ = 7;
+}
+
+message GameMapLineItem {
+  int32 lineId = 1;
+  int64 mapInstanceId = 2;
+  int32 playerCount = 3;
+  int32 maxPlayers = 4;
+  int32 nodeId = 5;
+}
+
+message GameQueryMapLinesAsk {
+  int32 mapId = 1;
+}
+
+message GameQueryMapLinesAnswer {
+  bool ok = 1;
+  repeated GameMapLineItem lines = 2;
+}
+
+message GameReleaseLineReserveAsk {
+  int64 mapInstanceId = 1;
+  string reservationToken = 2;
+}
+
+message GameReleaseLineReserveAnswer {
+  bool ok = 1;
+}
+
+// Center 匹配成功或公会 Boss 开启后，指示源 Game 对指定玩家发起切服流程
+message GameNotifyCrossTransferAsk {
+  int64 roleId = 1;
+  int32 targetNodeId = 2;
+  int32 targetMapId = 3;
+  int64 targetMapInstanceId = 4;
+  int32 targetLineId = 5;
+  float spawnX = 6;
+  float spawnY = 7;
+  float spawnZ = 8;
+  string reservationToken = 9;
+  int32 notifyMsgId = 10;
+  bytes notifyBody = 11;
+}
+
+message GameNotifyCrossTransferAnswer {
+  bool ok = 1;
+}

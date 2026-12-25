@@ -1,0 +1,162 @@
+services:
+  rnacos:
+    image: "${RNACOS_IMAGE}"
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+      - RNACOS_HTTP_PORT=8848
+      - RNACOS_GRPC_PORT=9848
+      - RNACOS_HTTP_CONSOLE_PORT=10848
+      - RNACOS_HTTP_WORKERS=2
+      - RNACOS_DATA_DIR=/io/nacos_db
+    volumes:
+      - ./data/rnacos:/io/nacos_db
+    ports:
+      - "${HOST_PORT_RNACOS_HTTP}:8848"
+      - "${HOST_PORT_RNACOS_GRPC}:9848"
+      - "${HOST_PORT_RNACOS_CONSOLE}:10848"
+    restart: on-failure
+
+  redis:
+    image: "${REDIS_IMAGE}"
+    command: redis-server /etc/redis/redis.conf
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+    volumes:
+      - ./etc/redis/redis.conf:/etc/redis/redis.conf
+      - ./data/redis:/data
+    ports:
+      - "${HOST_PORT_REDIS}:36379"
+    restart: on-failure
+
+  mongodb:
+    user: "${MONGODB_CONTAINER_USER}"
+    image: "${MONGODB_IMAGE}"
+    command: mongod --port 37017
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+    volumes:
+      - ./data/mongodb/db:/data/db
+      - ./data/mongodb/configdb:/data/configdb
+      - ./logs/mongodb:/var/log/mongodb
+    ports:
+      - "${HOST_PORT_MONGODB}:37017"
+    restart: on-failure
+
+  center:
+    image: "${GAME_SERVER_IMAGE}"
+    working_dir: /data/gameserver/app
+    command: ["dotnet", "Server.dll", "--kind=center", "--id=1"]
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+      - RPC_CONFIG_PRIVATE_IP=center
+      - DOTNET_ENVIRONMENT=Production
+    env_file: .env
+    volumes:
+      - ./data/gameserver:/data/gameserver
+    ports:
+      - "${HOST_PORT_CENTER_RPC}:21300"
+    depends_on:
+      - rnacos
+      - redis
+      - mongodb
+    restart: on-failure
+
+  game1:
+    image: "${GAME_SERVER_IMAGE}"
+    working_dir: /data/gameserver/app
+    command: ["dotnet", "Server.dll", "--kind=game", "--id=1", "--serverType=normal"]
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+      - RPC_CONFIG_PRIVATE_IP=game1
+      - DOTNET_ENVIRONMENT=Production
+    env_file: .env
+    volumes:
+      - ./data/gameserver:/data/gameserver
+    ports:
+      - "${HOST_PORT_GAME1}:20100"
+      - "${HOST_PORT_GAME1_RPC}:21200"
+    depends_on:
+      - rnacos
+      - redis
+      - mongodb
+    restart: on-failure
+
+  game2:
+    image: "${GAME_SERVER_IMAGE}"
+    working_dir: /data/gameserver/app
+    command: ["dotnet", "Server.dll", "--kind=game", "--id=2", "--serverType=normal"]
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+      - RPC_CONFIG_PRIVATE_IP=game2
+      - DOTNET_ENVIRONMENT=Production
+    env_file: .env
+    volumes:
+      - ./data/gameserver:/data/gameserver
+    ports:
+      - "${HOST_PORT_GAME2}:20101"
+      - "${HOST_PORT_GAME2_RPC}:21201"
+    depends_on:
+      - rnacos
+      - redis
+      - mongodb
+    restart: on-failure
+
+  cross1:
+    image: "${GAME_SERVER_IMAGE}"
+    working_dir: /data/gameserver/app
+    command: ["dotnet", "Server.dll", "--kind=game", "--id=101", "--serverType=cross"]
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+      - RPC_CONFIG_PRIVATE_IP=cross1
+      - DOTNET_ENVIRONMENT=Production
+    env_file: .env
+    volumes:
+      - ./data/gameserver:/data/gameserver
+    ports:
+      - "${HOST_PORT_CROSS1}:20200"
+      - "${HOST_PORT_CROSS1_RPC}:21400"
+    depends_on:
+      - rnacos
+      - redis
+      - mongodb
+    restart: on-failure
+
+  portal:
+    image: "${GAME_SERVER_IMAGE}"
+    working_dir: /data/gameserver/app
+    command: ["dotnet", "Server.dll", "--kind=portal", "--id=1"]
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+      - RPC_CONFIG_PRIVATE_IP=portal
+      - DOTNET_ENVIRONMENT=Production
+    env_file: .env
+    volumes:
+      - ./data/gameserver:/data/gameserver
+    ports:
+      - "${HOST_PORT_PORTAL}:20000"
+      - "${HOST_PORT_PORTAL_RPC}:21000"
+    depends_on:
+      - rnacos
+      - redis
+      - mongodb
+    restart: on-failure
+
+  insight:
+    image: "${GAME_SERVER_IMAGE}"
+    working_dir: /data/gameserver/app
+    command: ["dotnet", "Server.dll", "--kind=insight", "--id=1"]
+    environment:
+      - TZ=${CONTAINER_TIMEZONE}
+      - RPC_CONFIG_PRIVATE_IP=insight
+      - DOTNET_ENVIRONMENT=Production
+    env_file: .env
+    volumes:
+      - ./data/gameserver:/data/gameserver
+    ports:
+      - "${HOST_PORT_INSIGHT}:20900"
+      - "${HOST_PORT_INSIGHT_RPC}:21500"
+    depends_on:
+      - rnacos
+      - redis
+      - mongodb
+    restart: on-failure

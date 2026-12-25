@@ -1,0 +1,16 @@
+{
+    "name": "SimpleRustActor.HotUpdate",
+    "rootNamespace": "SimpleRustActor.HotUpdate",
+    "references": [
+        "SimpleRustActor.AOT"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

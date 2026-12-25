@@ -1,0 +1,96 @@
+syntax = "proto3";
+
+package proto;
+
+// 全服统一业务错误码（无通用 MsgErrorPush，均由具体 Resp.code 返回）
+enum ErrorCode {
+  ErrOk = 0;                        // 成功
+  ErrServerBusy = 1;                // 服务器繁忙或内部异常
+  ErrInvalidParam = 2;              // 参数非法
+  ErrNotLoggedIn = 3;               // 未完成登录
+  ErrConfigNotFound = 4;            // 配置项不存在
+  ErrCrossNotSupported = 5;         // 当前跨服节点不支持此操作
+  ErrTransferInvalid = 6;           // 跨服传送令牌无效或已过期
+  ErrTransferInProgress = 7;        // 角色正在跨服传送中，请稍候
+
+  // 登录与角色
+  LoginInvalidAccount = 101;        // 账号格式非法
+  LoginAlreadyLogin = 102;          // 账号已在其他设备登录（已触发互踢，请重试）
+  RoleNameInvalid = 103;            // 角色昵称非法或长度超限
+  RoleNameDuplicate = 104;          // 当前区服角色昵称已存在
+  RoleSlotFull = 105;               // 当前区服角色槽位已满
+  RoleNotFound = 106;               // 目标角色不存在
+  ProfessionInvalid = 107;          // 职业配置非法
+
+  // 地图与移动
+  MapNotInScene = 201;              // 当前未进入任何场景地图
+  MapPositionBlocked = 202;         // 目标位置不可行走
+  MapPortalInvalid = 203;           // 传送阵或目标地图非法
+  MapLevelTooLow = 204;             // 角色等级不足，无法进入目标地图
+  MapLineNotFound = 205;            // 目标分线不存在或已满员
+  MapDropNotFound = 206;            // 地面掉落物不存在或已被拾取
+  MapDropProtected = 207;           // 掉落物处于他人归属保护期内
+  MapNotDead = 208;                 // 角色当前存活，无需复活
+
+  // 战斗与技能
+  CombatDead = 301;                 // 角色已阵亡，无法执行该操作
+  CombatControlled = 302;           // 处于眩晕/沉默/缴械等控场状态
+  CombatSkillNotLearned = 303;      // 尚未学会该技能
+  CombatSkillInCooldown = 304;      // 技能冷却中
+  CombatSkillNoCharges = 305;       // 技能充能层数不足
+  CombatMpNotEnough = 306;          // 法力值不足
+  CombatStaminaNotEnough = 307;     // 翻滚耐力不足
+  CombatTargetInvalid = 308;        // 目标无效、阵亡或超出射程
+  CombatSafeZoneProtected = 309;    // 安全区内禁止 PVP 攻击
+  CombatChanneling = 310;           // 正在引导施法中
+  CombatTalentPointNotEnough = 311; // 天赋点数不足
+
+  // 背包、货币与养成
+  CurrencyNotEnough = 401;          // 货币余额不足
+  BagFull = 402;                    // 背包空间不足
+  ItemNotFound = 403;               // 道具不存在或数量不足
+  ItemNotUsable = 404;              // 道具不可直接使用
+  EquipSlotInvalid = 405;           // 装备部位或职业不匹配
+  GrowthMaxLevel = 406;             // 已达当前养成上限
+  GrowthNotUnlocked = 407;          // 对应宠物/坐骑/神器/时装/称号尚未解锁
+  MountForbiddenInMap = 408;        // 当前地图或战斗中禁止骑乘
+
+  // 任务、副本与匹配
+  QuestNotFound = 501;              // 任务不存在或未接取
+  QuestNotCompleted = 502;          // 任务目标尚未达成
+  QuestAlreadyClaimed = 503;        // 任务奖励已领取
+  DungeonNotFound = 504;            // 副本配置不存在
+  DungeonLimitReached = 505;        // 今日挑战次数已用尽
+  MatchAlreadyInQueue = 506;        // 已在匹配队列中
+  MatchNotInQueue = 507;            // 当前未在匹配队列中
+  TowerFloorInvalid = 508;          // 爬塔层数非法或尚未通关前置层
+
+  // 公会、组队、好友、聊天
+  GuildAlreadyJoined = 601;         // 已加入公会
+  GuildNotJoined = 602;             // 尚未加入公会
+  GuildNameDuplicate = 603;         // 本区服公会名已存在
+  GuildNotFound = 604;              // 公会不存在
+  GuildFull = 605;                  // 公会成员已满
+  GuildNoPermission = 606;          // 公会职位权限不足
+  GuildDonateLimit = 607;           // 今日公会捐献次数已用尽
+  TeamAlreadyInTeam = 608;          // 已在队伍中
+  TeamNotInTeam = 609;              // 当前未在队伍中
+  TeamNotFound = 610;               // 队伍不存在
+  TeamFull = 611;                   // 队伍人数已满
+  TeamNoPermission = 612;           // 仅队长可执行该操作
+  FriendTargetNotFound = 613;       // 目标玩家不存在
+  FriendAlreadyExists = 614;        // 已是好友或已拉黑
+  ChatCooldown = 615;               // 发言过于频繁，请稍候
+  ChatContentInvalid = 616;         // 聊天内容为空或超长
+
+  // 拍卖行、商城、邮件、活动
+  AuctionItemNotFound = 701;        // 拍品不存在或已成交下架
+  AuctionCannotBuyOwn = 702;        // 不能购买自己上架的拍品
+  AuctionBidTooLow = 703;           // 出价低于当前最低加价要求
+  AuctionItemBound = 704;           // 绑定物品不可上架拍卖行
+  ShopItemNotFound = 705;           // 商城商品不存在
+  ShopLimitReached = 706;           // 已达今日限购上限
+  MailNotFound = 707;               // 邮件不存在
+  MailAlreadyClaimed = 708;         // 邮件附件已领取
+  ActivityAlreadyClaimed = 709;     // 活动奖励已领取或未达成条件
+}

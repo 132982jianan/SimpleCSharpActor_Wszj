@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 宠物激活/出战/休息/升级/升星
+message PetActionReq {
+  int32 actionType = 1; // 操作类型（1=激活 2=出战 3=休息 4=升级 5=升星）
+  int32 petId = 2;      // 宠物配置 ID
+}
+message PetActionResp {
+  ErrorCode code = 1;    // 错误码
+  PetData pet = 2;       // 更新后的宠物数据
+  int64 combatPower = 3; // 最新战力
+}
+
+// 坐骑上马/下马/进阶/幻化
+message MountActionReq {
+  int32 actionType = 1; // 操作类型（1=上马 2=下马 3=进阶 4=幻化切换外观）
+  int32 mountId = 2;    // 目标幻化坐骑 ID
+}
+message MountActionResp {
+  ErrorCode code = 1;    // 错误码
+  int32 mountId = 2;     // 当前坐骑 ID
+  int32 mountLevel = 3;  // 当前坐骑阶数
+  bool mounted = 4;      // 是否骑乘中
+  int64 combatPower = 5; // 最新战力
+}
+
+// 翅膀进阶升星
+message WingUpgradeReq {}
+message WingUpgradeResp {
+  ErrorCode code = 1;    // 错误码
+  int32 wingLevel = 2;   // 新翅膀阶数
+  int64 combatPower = 3; // 最新战力
+}
+
+// 神器解锁/升阶/佩戴
+message ArtifactActionReq {
+  int32 actionType = 1; // 操作类型（1=解锁/升阶 2=佩戴）
+  int32 artifactId = 2; // 神器配置 ID
+}
+message ArtifactActionResp {
+  ErrorCode code = 1;      // 错误码
+  int32 artifactId = 2;    // 当前佩戴神器 ID
+  int32 artifactLevel = 3; // 神器等级
+  int64 combatPower = 4;   // 最新战力
+}
+
+// 时装解锁与穿戴幻化
+message FashionEquipReq {
+  int32 fashionId = 1; // 时装配置 ID（0 表示卸下）
+  bool unlock = 2;     // 是否同时消耗道具/钻石解锁
+}
+message FashionEquipResp {
+  ErrorCode code = 1;    // 错误码
+  int32 fashionId = 2;   // 当前穿戴时装 ID
+  int64 combatPower = 3; // 最新战力
+}
+
+// 称号佩戴或隐藏
+message TitleEquipReq {
+  int32 titleId = 1; // 称号配置 ID（0 表示隐藏）
+}
+message TitleEquipResp {
+  ErrorCode code = 1;    // 错误码
+  int32 titleId = 2;     // 当前佩戴称号 ID
+  int64 combatPower = 3; // 最新战力
+}
+
+// 成就奖励领取
+message AchievementClaimReq {
+  int32 achievementId = 1; // 成就配置 ID
+}
+message AchievementClaimResp {
+  ErrorCode code = 1;           // 错误码
+  int32 achievementId = 2;      // 成就配置 ID
+  repeated IntPair rewards = 3; // 领取的奖励列表
+}

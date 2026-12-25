@@ -1,0 +1,149 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 心跳保活与逻辑时钟校时
+message HeartBeatReq {
+  int64 clientTime = 1; // 客户端本地时间戳（毫秒）
+}
+message HeartBeatResp {
+  int64 serverTime = 1; // 服务端逻辑时间戳（毫秒）
+}
+
+// 账号登录
+message AccountLoginReq {
+  LoginType loginType = 1; // 登录方式
+  string loginName = 2;    // 登录名
+  string token = 3;        // 登录凭证
+}
+message AccountLoginResp {
+  ErrorCode code = 1;           // 错误码
+  string accountId = 2;         // 账号唯一 ID
+  int32 sectorId = 3;           // 当前连接的区服 ID
+  int64 serverTime = 4;         // 服务端逻辑时间
+  repeated RoleBrief roles = 5; // 当前区服已有角色列表
+}
+
+// 查询当前区服角色列表
+message RoleListReq {}
+message RoleListResp {
+  ErrorCode code = 1;           // 错误码
+  int32 sectorId = 2;           // 区服 ID
+  repeated RoleBrief roles = 3; // 角色摘要列表
+}
+
+// 创建职业角色
+message RoleCreateReq {
+  string name = 1;      // 角色昵称
+  int32 profession = 2; // 职业（ProfessionType 1~4）
+}
+message RoleCreateResp {
+  ErrorCode code = 1; // 错误码
+  RoleBrief role = 2; // 新建角色摘要
+}
+
+// 删除角色
+message RoleDeleteReq {
+  int64 roleId = 1; // 角色 ID
+}
+message RoleDeleteResp {
+  ErrorCode code = 1; // 错误码
+  int64 roleId = 2;   // 已删除角色 ID
+}
+
+// 获取随机角色昵称
+message RoleRandomNameReq {
+  int32 profession = 1; // 职业参考
+}
+message RoleRandomNameResp {
+  ErrorCode code = 1; // 错误码
+  string name = 2;    // 随机昵称
+}
+
+// 选定角色进入游戏
+message PlayerLoginReq {
+  int64 roleId = 1; // 选定角色 ID
+}
+message PlayerLoginResp {
+  ErrorCode code = 1;     // 错误码
+  RoleDetail role = 2;    // 角色全量档案
+  int32 sectorId = 3;     // 归属区服 ID
+  int64 serverTime = 4;   // 服务端逻辑时间
+  bool isCrossServer = 5; // 当前是否连接跨服节点
+}
+
+// 跨服直连免选角令牌登录
+message TransferLoginReq {
+  string transferToken = 1; // 目标服签发的一次性令牌
+  int64 roleId = 2;         // 角色唯一 ID
+}
+message TransferLoginResp {
+  ErrorCode code = 1;     // 错误码
+  RoleDetail role = 2;    // 目标服从共享 MongoDB 重新加载的最新档案
+  int32 sectorId = 3;     // 归属区服 ID
+  int64 serverTime = 4;   // 服务端逻辑时间
+  bool isCrossServer = 5; // 当前是否处于跨服节点
+}
+
+// 退回选角界面
+message ReturnToSelectRoleReq {}
+message ReturnToSelectRoleResp {
+  ErrorCode code = 1;           // 错误码
+  repeated RoleBrief roles = 2; // 刷新后的角色列表
+}
+
+// 账号登录失败推送
+message AccountFailPush {
+  ErrorCode code = 1; // 失败错误码
+  string message = 2; // 提示文本
+}
+
+// 账号登出或互踢推送
+message AccountLogoutPush {
+  LogoutReason reason = 1; // 登出原因
+  string message = 2;      // 提示文本
+}
+
+// 角色登录完成推送（客户端收到后即可请求进图）
+message PlayerLoginFinishPush {
+  int64 roleId = 1;       // 角色 ID
+  int32 mapId = 2;        // 目标地图 ID
+  int32 lineId = 3;       // 目标分线 ID
+  bool isCrossServer = 4; // 是否在跨服节点
+  int64 serverTime = 5;   // 当前逻辑时间戳
+}
+
+// 角色档案变动同步推送
+message PlayerInfoPush {
+  RoleDetail role = 1; // 最新角色档案
+}
+
+// 分布式逻辑时钟同步推送
+message GameTimeSyncPush {
+  int64 serverTime = 1;   // 逻辑时间戳（毫秒）
+  int64 offsetMillis = 2; // 偏移量（毫秒）
+}
+
+// 角色业务跨日通知推送
+message PlayerDayChangedPush {
+  int32 newLogicalDay = 1; // 新的逻辑日期（yyyyMMdd）
+}
+
+// 服务端指令断开当前 WS 并直连目标服推送
+message CrossTransferPush {
+  string targetWsUrl = 1;   // 目标服完整 WS 地址（ws://ip:port/ws）
+  string transferToken = 2; // 一次性切服令牌（30s 有效）
+  int64 roleId = 3;         // 角色 ID
+  int32 targetNodeId = 4;   // 目标节点 ID
+  int32 targetMapId = 5;    // 目标地图 ID
+  int32 targetLineId = 6;   // 目标分线 ID
+  bool isCross = 7;         // 目标是否为跨服节点
+}
+
+// 红点增量同步推送
+message RedPointSyncPush {
+  repeated IntPair redPoints = 1; // 模块红点计数（moduleKey -> count）
+}

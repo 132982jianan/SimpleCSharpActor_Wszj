@@ -1,0 +1,10 @@
+##var,dungeonId,name,mapId,dungeonType,isCross,minPlayers,maxPlayers,dailyLimit,timeLimitSec,rewardGold,rewardExp,rewardItemId,rewardItemCount
+##type,int,string,int,int,bool,int,int,int,int,long,long,int,int
+##,副本ID,名称,关联地图ID,类型(1普通2跨服组队3爬塔4竞技1v15竞技3v36世界Boss),是否跨服,最少人数,最多人数,每日限次,限时秒,奖励金币,奖励经验,奖励道具ID,奖励数量
+,1,哥布林巢穴,301,1,false,1,1,5,300,1500,500,2001,2
+,2,魔龙深渊(跨服),302,2,true,2,4,3,600,4000,1500,2002,3
+,3,无尽试炼塔,303,3,false,1,1,10,180,800,300,2001,1
+,4,荣耀竞技场1v1,304,4,true,2,2,20,180,1000,400,2003,1
+,5,荣耀竞技场3v3,304,5,true,6,6,20,300,2000,800,2003,2
+,6,深渊魔龙(本服Boss),103,6,false,1,50,0,600,5000,2000,3001,1
+,7,跨服巨龙领主,201,6,true,1,100,0,600,8000,3500,3002,1

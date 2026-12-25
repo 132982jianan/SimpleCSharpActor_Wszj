@@ -1,0 +1,123 @@
+[
+  {
+    "level": 1,
+    "needExp": 100,
+    "hpAdd": 0,
+    "mpAdd": 0,
+    "atkAdd": 0,
+    "matkAdd": 0,
+    "armorPAdd": 0,
+    "armorMAdd": 0,
+    "talentPointGain": 1
+  },
+  {
+    "level": 2,
+    "needExp": 250,
+    "hpAdd": 120,
+    "mpAdd": 40,
+    "atkAdd": 15,
+    "matkAdd": 15,
+    "armorPAdd": 8,
+    "armorMAdd": 8,
+    "talentPointGain": 1
+  },
+  {
+    "level": 3,
+    "needExp": 450,
+    "hpAdd": 260,
+    "mpAdd": 80,
+    "atkAdd": 32,
+    "matkAdd": 32,
+    "armorPAdd": 16,
+    "armorMAdd": 16,
+    "talentPointGain": 1
+  },
+  {
+    "level": 4,
+    "needExp": 700,
+    "hpAdd": 420,
+    "mpAdd": 120,
+    "atkAdd": 50,
+    "matkAdd": 50,
+    "armorPAdd": 25,
+    "armorMAdd": 25,
+    "talentPointGain": 1
+  },
+  {
+    "level": 5,
+    "needExp": 1000,
+    "hpAdd": 600,
+    "mpAdd": 160,
+    "atkAdd": 70,
+    "matkAdd": 70,
+    "armorPAdd": 35,
+    "armorMAdd": 35,
+    "talentPointGain": 1
+  },
+  {
+    "level": 10,
+    "needExp": 3000,
+    "hpAdd": 1600,
+    "mpAdd": 400,
+    "atkAdd": 180,
+    "matkAdd": 180,
+    "armorPAdd": 90,
+    "armorMAdd": 90,
+    "talentPointGain": 2
+  },
+  {
+    "level": 20,
+    "needExp": 10000,
+    "hpAdd": 4200,
+    "mpAdd": 900,
+    "atkAdd": 450,
+    "matkAdd": 450,
+    "armorPAdd": 220,
+    "armorMAdd": 220,
+    "talentPointGain": 2
+  },
+  {
+    "level": 30,
+    "needExp": 25000,
+    "hpAdd": 7500,
+    "mpAdd": 1500,
+    "atkAdd": 820,
+    "matkAdd": 820,
+    "armorPAdd": 400,
+    "armorMAdd": 400,
+    "talentPointGain": 2
+  },
+  {
+    "level": 40,
+    "needExp": 50000,
+    "hpAdd": 11500,
+    "mpAdd": 2200,
+    "atkAdd": 1280,
+    "matkAdd": 1280,
+    "armorPAdd": 620,
+    "armorMAdd": 620,
+    "talentPointGain": 2
+  },
+  {
+    "level": 50,
+    "needExp": 90000,
+    "hpAdd": 16500,
+    "mpAdd": 3000,
+    "atkAdd": 1850,
+    "matkAdd": 1850,
+    "armorPAdd": 900,
+    "armorMAdd": 900,
+    "talentPointGain": 2
+  },
+  {
+    "level": 60,
+    "needExp": 150000,
+    "hpAdd": 23000,
+    "mpAdd": 4000,
+    "atkAdd": 2600,
+    "matkAdd": 2600,
+    "armorPAdd": 1250,
+    "armorMAdd": 1250,
+    "talentPointGain": 2
+  }
+]

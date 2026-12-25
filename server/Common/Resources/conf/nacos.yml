@@ -1,0 +1,6 @@
+host: "rnacos"
+port: 8848
+namespace: "public"
+group: "DEFAULT_GROUP"
+username: "nacos"
+password: "nacos123"

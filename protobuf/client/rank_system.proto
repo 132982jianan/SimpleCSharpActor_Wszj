@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package proto;
+
+import "error.proto";
+
+// 查询本服或跨服多维排行榜
+message RankListReq {
+  int32 rankType = 1; // RankType
+  int32 topN = 2;     // 拉取前 N 名（默认 50）
+}
+message RankListResp {
+  ErrorCode code = 1;            // 错误码
+  int32 rankType = 2;            // 榜单类型
+  repeated RankEntry entries = 3;// 榜单列表
+  int32 myRank = 4;              // 本人名次（0=未上榜）
+  int64 myScore = 5;             // 本人数值
+}
+
+// 拉取分类 GM 指令清单
+message GmListReq {}
+message GmListResp {
+  ErrorCode code = 1;                 // 错误码
+  repeated GmCommandDesc commands = 2;// 全部可用 GM 指令
+}
+
+// 执行 GM 调试指令
+message GmCommandReq {
+  string commandLine = 1; // 指令全文（如 "加物品 1001 10" 或 "切职业 3"）
+}
+message GmCommandResp {
+  ErrorCode code = 1; // 错误码
+  string output = 2;  // 执行结果回显
+}
+
+//////////下面是一些结构//////////
+
+// 排行榜类型枚举
+enum RankType {
+  RankTypeNone = 0;       // 无效
+  RankTypePower = 1;      // 本服战力榜
+  RankTypeLevel = 2;      // 本服等级榜
+  RankTypeTower = 3;      // 本服无尽爬塔榜
+  RankTypeArena = 4;      // 跨服竞技场积分榜
+  RankTypeCrossPower = 5; // 跨服总战力榜
+  RankTypeGuild = 6;      // 本服公会战力榜
+}
+
+// 排行榜单条记录
+message RankEntry {
+  int32 rank = 1;       // 名次（从 1 开始）
+  int64 targetId = 2;   // 角色 ID 或公会 ID
+  int32 sectorId = 3;   // 归属区服 ID
+  string name = 4;      // 显示名称
+  int32 profession = 5; // 职业（公会榜为 0）
+  int32 level = 6;      // 等级
+  int64 score = 7;      // 排行数值
+}
+
+// GM 指令描述项
+message GmCommandDesc {
+  string category = 1; // 分类（战斗 / 养成 / 玩法 / 系统）
+  string command = 2;  // 命令名（中文或英文）
+  string usage = 3;    // 参数示例
+  string desc = 4;     // 功能说明
+}

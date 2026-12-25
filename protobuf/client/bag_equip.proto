@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 背包整理合并
+message BagSortReq {}
+message BagSortResp {
+  ErrorCode code = 1;          // 错误码
+  repeated ItemData items = 2; // 整理后的全量背包物品
+}
+
+// 使用消耗品或宝箱
+message BagUseItemReq {
+  int64 itemUid = 1; // 背包道具唯一 UID
+  int32 count = 2;   // 使用数量
+}
+message BagUseItemResp {
+  ErrorCode code = 1;          // 错误码
+  int64 itemUid = 2;           // 道具 UID
+  repeated IntPair gained = 3; // 获得奖励摘要（itemId/currency -> count）
+}
+
+// 丢弃道具至地面
+message BagDropItemReq {
+  int64 itemUid = 1; // 道具 UID
+  int32 count = 2;   // 丢弃数量
+}
+message BagDropItemResp {
+  ErrorCode code = 1; // 错误码
+  int64 itemUid = 2;  // 道具 UID
+}
+
+// 销毁背包道具
+message BagDeleteItemReq {
+  int64 itemUid = 1; // 道具 UID
+  int32 count = 2;   // 销毁数量
+}
+message BagDeleteItemResp {
+  ErrorCode code = 1; // 错误码
+  int64 itemUid = 2;  // 道具 UID
+}
+
+// 穿戴或卸下装备
+message EquipWearReq {
+  int64 itemUid = 1; // 要穿戴的背包装备 UID（0 表示卸下 slot 槽位）
+  int32 slot = 2;    // 目标部位槽位（1~10）
+}
+message EquipWearResp {
+  ErrorCode code = 1;         // 错误码
+  EquipSlotData slotData = 2; // 变更后的槽位状态
+  int64 combatPower = 3;      // 重算后的战力
+}
+
+// 装备部位强化
+message EquipEnhanceReq {
+  int32 slot = 1; // 部位槽位（1~10）
+}
+message EquipEnhanceResp {
+  ErrorCode code = 1;        // 错误码
+  int32 slot = 2;            // 部位槽位
+  int32 newEnhanceLevel = 3; // 新强化等级
+  int64 combatPower = 4;     // 最新战力
+}
+
+// 装备精炼升阶
+message EquipRefineReq {
+  int32 slot = 1; // 部位槽位（1~10）
+}
+message EquipRefineResp {
+  ErrorCode code = 1;       // 错误码
+  int32 slot = 2;           // 部位槽位
+  int32 newRefineLevel = 3; // 新精炼等级
+  int64 combatPower = 4;    // 最新战力
+}
+
+// 装备宝石镶嵌或拆卸
+message EquipGemInlayReq {
+  int32 slot = 1;       // 装备槽位（1~10）
+  int32 holeIndex = 2;  // 宝石孔索引（0~2）
+  int64 gemItemUid = 3; // 背包中宝石 UID（0 表示拆卸该孔宝石）
+}
+message EquipGemInlayResp {
+  ErrorCode code = 1;         // 错误码
+  EquipSlotData slotData = 2; // 变更后的槽位状态
+  int64 combatPower = 3;      // 最新战力
+}
+
+// 装备分解回收
+message EquipDecomposeReq {
+  repeated int64 itemUids = 1; // 要分解的背包装备 UID 列表
+}
+message EquipDecomposeResp {
+  ErrorCode code = 1;          // 错误码
+  repeated IntPair gained = 2; // 分解产出材料列表
+}
+
+// 背包与装备变化推送
+message BagUpdatePush {
+  repeated ItemData changedItems = 1; // 新增或数量变更的道具
+  repeated int64 removedUids = 2;     // 已删除的道具 UID
+}
+
+// 货币余额变化推送
+message CurrencyUpdatePush {
+  repeated CurrencyEntry currencies = 1; // 变更后的货币余额
+}

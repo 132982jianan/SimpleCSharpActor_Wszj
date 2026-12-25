@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package rpc;
+
+// 全集群通用节点运维 RPC 服务（由 Insight 调用 Game / Center / Portal）
+service DaemonRpcService {
+  rpc UpdateGameTime (DaemonUpdateTimeAsk) returns (DaemonUpdateTimeAnswer);
+  rpc ResetGameTime (DaemonResetTimeAsk) returns (DaemonResetTimeAnswer);
+  rpc GetNodeStatus (DaemonNodeStatusAsk) returns (DaemonNodeStatusAnswer);
+  rpc ReloadConfig (DaemonReloadConfigAsk) returns (DaemonReloadConfigAnswer);
+  rpc BroadcastMarquee (DaemonMarqueeAsk) returns (DaemonMarqueeAnswer);
+  rpc SendOpsMail (DaemonOpsMailAsk) returns (DaemonOpsMailAnswer);
+}
+
+message DaemonUpdateTimeAsk {
+  int64 targetTimeMillis = 1;
+}
+
+message DaemonUpdateTimeAnswer {
+  bool ok = 1;
+  int64 currentTimeMillis = 2;
+  int64 offsetMillis = 3;
+  string message = 4;
+}
+
+message DaemonResetTimeAsk {
+}
+
+message DaemonResetTimeAnswer {
+  bool ok = 1;
+  int64 currentTimeMillis = 2;
+  string message = 3;
+}
+
+message DaemonNodeStatusAsk {
+}
+
+message DaemonNodeStatusAnswer {
+  string kind = 1;
+  int32 nodeId = 2;
+  string serverType = 3;
+  string processName = 4;
+  string privateIp = 5;
+  int32 privateRpcPort = 6;
+  string publicIp = 7;
+  int32 publicPort = 8;
+  int64 startInstant = 9;
+  int64 logicTimeMillis = 10;
+  int64 rssBytes = 11;
+  int64 memoryLimitBytes = 12;
+  int32 cpuCores = 13;
+  int32 onlinePlayers = 14;
+  int32 activeMaps = 15;
+}
+
+message DaemonReloadConfigAsk {
+}
+
+message DaemonReloadConfigAnswer {
+  bool ok = 1;
+  string message = 2;
+}
+
+message DaemonMarqueeAsk {
+  string content = 1;
+  int32 priority = 2;
+}
+
+message DaemonMarqueeAnswer {
+  bool ok = 1;
+  int32 deliveredCount = 2;
+}
+
+message DaemonOpsMailAsk {
+  int32 sectorId = 1; // 0=全服
+  int64 targetRoleId = 2; // 0=群发
+  string title = 3;
+  string content = 4;
+  string attachmentsSpec = 5; // "itemId:count,itemId:count"
+}
+
+message DaemonOpsMailAnswer {
+  bool ok = 1;
+  string message = 2;
+}

@@ -1,0 +1,437 @@
+syntax = "proto3";
+
+package rpc;
+
+import "common.proto";
+import "map.proto";
+import "combat.proto";
+import "social_chat.proto";
+
+// ==================== SessionActor 内部消息 ====================
+message SessionConnectedAsk {
+  int64 sessionId = 1;
+}
+message SessionConnectedAnswer {
+  bool ok = 1;
+}
+
+message SessionClientMsgAsk {
+  int32 msgId = 1;
+  bytes body = 2;
+}
+message SessionClientMsgAnswer {
+  bool ok = 1;
+}
+
+message SessionDisconnectedAsk {
+  string reason = 1;
+}
+message SessionDisconnectedAnswer {
+  bool ok = 1;
+}
+
+message SessionKickAsk {
+  int32 reason = 1;
+  string message = 2;
+}
+message SessionKickAnswer {
+  bool ok = 1;
+}
+
+message SessionPushAsk {
+  int64 sessionId = 1;
+  int32 msgId = 2;
+  bytes body = 3;
+  string accountId = 4;
+  int64 roleId = 5;
+}
+message SessionPushAnswer {
+  bool ok = 1;
+}
+
+message SessionSyncGameTimeAsk {
+  int64 serverTime = 1;
+  int64 offsetMillis = 2;
+}
+message SessionSyncGameTimeAnswer {
+  bool ok = 1;
+}
+
+message SessionShutdownAsk {
+  string reason = 1;
+}
+message SessionShutdownAnswer {
+  bool ok = 1;
+}
+
+message SessionMarkTransferringAsk {
+  bool transferring = 1;
+}
+message SessionMarkTransferringAnswer {
+  bool ok = 1;
+}
+
+// ==================== AccountActor 内部消息 ====================
+message AccountLoginAsk {
+  string accountId = 1;
+  string loginName = 2;
+  int64 sessionId = 3;
+}
+message AccountLoginAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int32 sectorId = 4;
+}
+
+message AccountTransferLoginAsk {
+  string accountId = 1;
+  string loginName = 2;
+  int64 roleId = 3;
+  int32 sectorId = 4;
+  int64 sessionId = 5;
+  int64 transferEpoch = 6;
+}
+message AccountTransferLoginAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+}
+
+message AccountClientMsgAsk {
+  int64 sessionId = 1;
+  int32 msgId = 2;
+  bytes body = 3;
+}
+message AccountClientMsgAnswer {
+  bool ok = 1;
+}
+
+message AccountHeartbeatAsk {
+  int64 sessionId = 1;
+}
+message AccountHeartbeatAnswer {
+  bool ok = 1;
+}
+
+message AccountLogoutAsk {
+  int64 sessionId = 1;
+  bool isTransferOut = 2;
+  string reason = 3;
+}
+message AccountLogoutAnswer {
+  bool ok = 1;
+}
+
+message AccountKickAsk {
+  int32 reason = 1;
+  string message = 2;
+}
+message AccountKickAnswer {
+  bool ok = 1;
+}
+
+// ==================== PlayerActor 内部消息 ====================
+message PlayerEnterGameAsk {
+  string accountId = 1;
+  string loginName = 2;
+  int64 roleId = 3;
+  int32 sectorId = 4;
+  int64 sessionId = 5;
+  bool isTransferIn = 6;
+  int64 transferEpoch = 7;
+  int64 targetMapInstanceId = 8;
+  int32 targetMapId = 9;
+  int32 targetLineId = 10;
+  float spawnX = 11;
+  float spawnY = 12;
+  float spawnZ = 13;
+  string reservationToken = 14;
+}
+message PlayerEnterGameAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+}
+
+message PlayerClientMsgAsk {
+  int64 sessionId = 1;
+  int32 msgId = 2;
+  bytes body = 3;
+}
+message PlayerClientMsgAnswer {
+  bool ok = 1;
+}
+
+message PlayerHeartbeatAsk {
+  int64 sessionId = 1;
+}
+message PlayerHeartbeatAnswer {
+  bool ok = 1;
+}
+
+message PlayerSaveProfileAsk {
+  bool force = 1;
+}
+message PlayerSaveProfileAnswer {
+  bool ok = 1;
+}
+
+message PlayerOfflineAsk {
+  bool isTransferOut = 1;
+  string reason = 2;
+}
+message PlayerOfflineAnswer {
+  bool ok = 1;
+}
+
+message PlayerPushForwardAsk {
+  int32 msgId = 1;
+  bytes body = 2;
+}
+message PlayerPushForwardAnswer {
+  bool ok = 1;
+}
+
+message PlayerStartCrossTransferAsk {
+  int32 targetNodeId = 1;
+  int32 targetMapId = 2;
+  int64 targetMapInstanceId = 3;
+  int32 targetLineId = 4;
+  float spawnX = 5;
+  float spawnY = 6;
+  float spawnZ = 7;
+  string reservationToken = 8;
+  bool isCross = 9;
+}
+message PlayerStartCrossTransferAnswer {
+  bool ok = 1;
+}
+
+// MapActor -> PlayerActor 独立结算回调命令（严禁聚合复用）
+message PlayerKillMonsterRewardAsk {
+  int32 monsterId = 1;
+  int64 expReward = 2;
+  int64 goldReward = 3;
+}
+message PlayerKillMonsterRewardAnswer {
+  bool ok = 1;
+}
+
+message PlayerPickDropItemAsk {
+  int32 itemId = 1;
+  int32 count = 2;
+}
+message PlayerPickDropItemAnswer {
+  bool ok = 1;
+}
+
+message PlayerDungeonClearRewardAsk {
+  int32 dungeonId = 1;
+  int32 towerFloor = 2;
+  int64 expReward = 3;
+  int64 goldReward = 4;
+  repeated proto.IntPair rewards = 5;
+}
+message PlayerDungeonClearRewardAnswer {
+  bool ok = 1;
+}
+
+message PlayerArenaSettleAsk {
+  int32 dungeonType = 1;
+  bool victory = 2;
+}
+message PlayerArenaSettleAnswer {
+  bool ok = 1;
+}
+
+// ==================== MapActor 内部消息（单一职责：一个场景操作对应一对独立命令） ====================
+message MapInitAsk {
+  int32 mapId = 1;
+  int64 mapInstanceId = 2;
+  int32 lineId = 3;
+  int32 dungeonId = 4;
+  int32 dungeonType = 5; // 0=公共图 1=普通副本 2=组队跨服副本 3=无尽爬塔 4=1v1竞技场 5=3v3竞技场 6=公会Boss
+  int32 towerFloor = 6;
+  int64 creatorRoleId = 7;
+}
+message MapInitAnswer {
+  bool ok = 1;
+}
+
+message MapTickAsk {
+  int64 nowMillis = 1;
+}
+message MapTickAnswer {
+  bool ok = 1;
+}
+
+message MapPlayerJoinAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  string name = 3;
+  int32 profession = 4;
+  int32 level = 5;
+  int64 guildId = 6;
+  int64 teamId = 7;
+  int32 pkMode = 8;
+  int32 evilValue = 9;
+  float posX = 10;
+  float posY = 11;
+  float posZ = 12;
+  float yaw = 13;
+  int32 hp = 14;
+  int32 mp = 15;
+  int32 titleId = 16;
+  int32 fashionId = 17;
+  int32 wingLevel = 18;
+  int32 mountId = 19;
+  bool mounted = 20;
+  int32 deployedPetId = 21;
+  int32 deployedPetLevel = 22;
+  repeated proto.IntPair baseAttrs = 23;
+  repeated proto.SkillSlotEntry skills = 24;
+  repeated int32 savedBuffIds = 25;
+}
+message MapPlayerJoinAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  bytes enterRespBytes = 3;
+}
+
+message MapPlayerLeaveAsk {
+  int64 roleId = 1;
+}
+message MapPlayerLeaveAnswer {
+  bool ok = 1;
+  float posX = 2;
+  float posY = 3;
+  float posZ = 4;
+  float yaw = 5;
+  int32 hp = 6;
+  int32 mp = 7;
+  repeated int32 savedBuffIds = 8;
+}
+
+message MapMoveAsk {
+  int64 roleId = 1;
+  proto.MapMoveReq req = 2;
+}
+message MapMoveAnswer {
+  bool ok = 1;
+  proto.MapMoveResp resp = 2;
+}
+
+message MapUseSkillAsk {
+  int64 roleId = 1;
+  proto.MapUseSkillReq req = 2;
+}
+message MapUseSkillAnswer {
+  bool ok = 1;
+  proto.MapUseSkillResp resp = 2;
+}
+
+message MapDodgeRollAsk {
+  int64 roleId = 1;
+  proto.MapDodgeRollReq req = 2;
+}
+message MapDodgeRollAnswer {
+  bool ok = 1;
+  proto.MapDodgeRollResp resp = 2;
+}
+
+message MapInterruptSkillAsk {
+  int64 roleId = 1;
+}
+message MapInterruptSkillAnswer {
+  bool ok = 1;
+  proto.MapInterruptSkillResp resp = 2;
+}
+
+message MapPickDropAsk {
+  int64 roleId = 1;
+  proto.MapPickItemReq req = 2;
+}
+message MapPickDropAnswer {
+  bool ok = 1;
+  proto.MapPickItemResp resp = 2;
+}
+
+message MapRespawnAsk {
+  int64 roleId = 1;
+  proto.MapRespawnReq req = 2;
+}
+message MapRespawnAnswer {
+  bool ok = 1;
+  proto.MapRespawnResp resp = 2;
+}
+
+message MapSetPkModeAsk {
+  int64 roleId = 1;
+  proto.MapSetPkModeReq req = 2;
+}
+message MapSetPkModeAnswer {
+  bool ok = 1;
+  proto.MapSetPkModeResp resp = 2;
+}
+
+message MapDropItemAsk {
+  int64 roleId = 1;
+  int32 itemId = 2;
+  int32 count = 3;
+}
+message MapDropItemAnswer {
+  bool ok = 1;
+}
+
+message MapSyncAttrsAsk {
+  int64 roleId = 1;
+  repeated proto.IntPair attrs = 2;
+}
+message MapSyncAttrsAnswer {
+  bool ok = 1;
+}
+
+message MapNearbyChatAsk {
+  int64 roleId = 1;
+  proto.ChatMessageEntry message = 2;
+}
+message MapNearbyChatAnswer {
+  bool ok = 1;
+}
+
+message MapGmSpawnMonsterAsk {
+  int64 roleId = 1;
+  int32 monsterId = 2;
+}
+message MapGmSpawnMonsterAnswer {
+  bool ok = 1;
+  string message = 2;
+}
+
+message MapGmAddBuffAsk {
+  int64 roleId = 1;
+  int32 buffId = 2;
+}
+message MapGmAddBuffAnswer {
+  bool ok = 1;
+  string message = 2;
+}
+
+message MapMountToggleAsk {
+  int64 roleId = 1;
+  bool mounted = 2;
+  int32 mountId = 3;
+}
+message MapMountToggleAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+}
+
+message MapInspectStatsAsk {
+  int64 roleId = 1;
+}
+message MapInspectStatsAnswer {
+  bool ok = 1;
+  string message = 2;
+}

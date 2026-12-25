@@ -1,0 +1,82 @@
+[
+  {
+    "shopItemId": 1001,
+    "tabType": 1,
+    "name": "初级生命药水",
+    "itemId": 1001,
+    "itemCount": 5,
+    "currencyType": 1,
+    "price": 500,
+    "dailyLimit": 0
+  },
+  {
+    "shopItemId": 1002,
+    "tabType": 1,
+    "name": "初级法力药水",
+    "itemId": 1002,
+    "itemCount": 5,
+    "currencyType": 1,
+    "price": 500,
+    "dailyLimit": 0
+  },
+  {
+    "shopItemId": 1003,
+    "tabType": 1,
+    "name": "强化石礼包",
+    "itemId": 2001,
+    "itemCount": 5,
+    "currencyType": 1,
+    "price": 2000,
+    "dailyLimit": 0
+  },
+  {
+    "shopItemId": 2001,
+    "tabType": 2,
+    "name": "每日免费补给",
+    "itemId": 2001,
+    "itemCount": 3,
+    "currencyType": 1,
+    "price": 0,
+    "dailyLimit": 1
+  },
+  {
+    "shopItemId": 2002,
+    "tabType": 2,
+    "name": "特惠精炼水晶",
+    "itemId": 2002,
+    "itemCount": 5,
+    "currencyType": 2,
+    "price": 100,
+    "dailyLimit": 3
+  },
+  {
+    "shopItemId": 2003,
+    "tabType": 2,
+    "name": "三级攻击宝石",
+    "itemId": 2101,
+    "itemCount": 1,
+    "currencyType": 3,
+    "price": 200,
+    "dailyLimit": 2
+  },
+  {
+    "shopItemId": 3001,
+    "tabType": 3,
+    "name": "荣誉翅膀之羽",
+    "itemId": 2004,
+    "itemCount": 5,
+    "currencyType": 4,
+    "price": 100,
+    "dailyLimit": 5
+  },
+  {
+    "shopItemId": 4001,
+    "tabType": 4,
+    "name": "公会宠物口粮",
+    "itemId": 2005,
+    "itemCount": 5,
+    "currencyType": 5,
+    "price": 100,
+    "dailyLimit": 5
+  }
+]

@@ -1,0 +1,11 @@
+##var,mapId,name,isCross,isDungeon,isSafeZone,allowMount,minLevel,width,depth,spawnX,spawnZ,monsterSpawns
+##type,int,string,bool,bool,bool,bool,int,float,float,float,float,string
+##,地图ID,地图名,是否跨服,是否副本,是否安全区,允许骑乘,最低等级,宽度米,深度米,出生X,出生Z,刷怪点(monsterId:x:z:count|...)
+,101,晨曦主城,false,false,true,true,1,100,100,50,50,1000:60:50:1
+,102,翡翠原野,false,false,false,true,1,120,120,20,20,1001:45:45:4|1002:75:60:4|1003:90:85:2
+,103,暗影峡谷,false,false,false,true,10,120,120,20,20,1003:50:55:4|1004:80:75:3|2001:95:95:1
+,201,跨服龙脊荒原,true,false,false,true,1,140,140,25,25,1004:60:60:5|1005:90:80:4|2002:110:110:1
+,301,哥布林巢穴,false,true,false,false,1,80,80,15,15,1001:40:40:4|1003:60:60:1
+,302,魔龙深渊,true,true,false,false,1,90,90,15,15,1004:45:45:4|1005:70:70:1
+,303,无尽试炼塔,false,true,false,false,1,60,60,30,15,1002:30:40:3
+,304,荣耀竞技场,true,true,false,false,1,60,60,15,30,

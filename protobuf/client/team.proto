@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package proto;
+
+import "error.proto";
+
+// 查询可加入队伍大厅
+message TeamListReq {
+  int32 targetDungeonId = 1; // 按目标副本筛选（0=全部）
+}
+message TeamListResp {
+  ErrorCode code = 1;          // 错误码
+  TeamInfo myTeam = 2;         // 自身队伍（无队为空）
+  repeated TeamInfo teams = 3; // 大厅队伍列表
+}
+
+// 创建队伍
+message TeamCreateReq {
+  int32 targetDungeonId = 1; // 目标副本 ID
+}
+message TeamCreateResp {
+  ErrorCode code = 1; // 错误码
+  TeamInfo team = 2;  // 新建队伍
+}
+
+// 加入队伍
+message TeamJoinReq {
+  int64 teamId = 1; // 目标队伍 ID
+}
+message TeamJoinResp {
+  ErrorCode code = 1; // 错误码
+  TeamInfo team = 2;  // 队伍详情
+}
+
+// 离开队伍
+message TeamLeaveReq {}
+message TeamLeaveResp {
+  ErrorCode code = 1; // 错误码
+}
+
+// 队伍管理（1=踢人 2=转让队长 3=邀请玩家入队 4=同意邀请 5=拒绝邀请）
+message TeamManageReq {
+  int32 actionType = 1;   // 操作类型
+  int64 targetRoleId = 2; // 目标角色 ID
+  int64 inviteTeamId = 3; // 回应邀请时的队伍 ID
+}
+message TeamManageResp {
+  ErrorCode code = 1; // 错误码
+  TeamInfo team = 2;  // 更新后的队伍详情
+}
+
+// 队伍成员变动实时推送
+message TeamUpdatePush {
+  TeamInfo team = 1; // 最新队伍详情（离队或解散为空）
+}
+
+// 收到入队邀请推送
+message TeamInvitePush {
+  int64 teamId = 1;         // 队伍 ID
+  int64 inviterRoleId = 2;  // 邀请人角色 ID
+  string inviterName = 3;   // 邀请人昵称
+  int32 targetDungeonId = 4;// 队伍目标副本 ID
+}
+
+//////////下面是一些结构//////////
+
+// 队伍成员摘要
+message TeamMemberEntry {
+  int64 roleId = 1;      // 角色 ID
+  int32 sectorId = 2;    // 归属区服 ID
+  string name = 3;       // 角色昵称
+  int32 profession = 4;  // 职业
+  int32 level = 5;       // 等级
+  int64 combatPower = 6; // 战力
+  bool isLeader = 7;     // 是否队长
+  bool online = 8;       // 是否在线
+}
+
+// 队伍信息
+message TeamInfo {
+  int64 teamId = 1;                    // 队伍 ID
+  int32 targetDungeonId = 2;           // 目标副本 ID（0=大世界自由队）
+  int32 maxMembers = 3;                // 人数上限（默认 4）
+  repeated TeamMemberEntry members = 4;// 成员列表
+}

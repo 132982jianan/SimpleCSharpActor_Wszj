@@ -1,0 +1,470 @@
+syntax = "proto3";
+
+package rpc;
+
+import "common.proto";
+import "guild.proto";
+import "auction_shop.proto";
+import "team.proto";
+import "social_chat.proto";
+import "dungeon_pvp.proto";
+
+// Center 全局有状态中枢 gRPC 服务（单一职责：一个操作严格占用一对 XxxAsk <-> XxxAnswer，严禁聚合复用）
+service CenterRpcService {
+  // 在线路由索引（CenterPlayerMgrActor）
+  rpc PlayerOnline (CenterPlayerOnlineAsk) returns (CenterPlayerOnlineAnswer);
+  rpc PlayerUpdate (CenterPlayerUpdateAsk) returns (CenterPlayerUpdateAnswer);
+  rpc PlayerOffline (CenterPlayerOfflineAsk) returns (CenterPlayerOfflineAnswer);
+  rpc QueryOnlineRole (CenterQueryOnlineRoleAsk) returns (CenterQueryOnlineRoleAnswer);
+
+  // 跨服公共图分线与动态副本路由（CrossMapRouteActor）
+  rpc RouteCrossPublicMap (CenterRouteCrossMapAsk) returns (CenterRouteCrossMapAnswer);
+  rpc QueryCrossMapLines (CenterQueryCrossLinesAsk) returns (CenterQueryCrossLinesAnswer);
+  rpc ReportDynamicMapClosed (CenterMapClosedAsk) returns (CenterMapClosedAnswer);
+
+  // 公会领域（GuildMgrActor）
+  rpc GuildList (CenterGuildListAsk) returns (CenterGuildListAnswer);
+  rpc GuildCreate (CenterGuildCreateAsk) returns (CenterGuildCreateAnswer);
+  rpc GuildJoin (CenterGuildJoinAsk) returns (CenterGuildJoinAnswer);
+  rpc GuildLeave (CenterGuildLeaveAsk) returns (CenterGuildLeaveAnswer);
+  rpc GuildManage (CenterGuildManageAsk) returns (CenterGuildManageAnswer);
+  rpc GuildDonate (CenterGuildDonateAsk) returns (CenterGuildDonateAnswer);
+  rpc GuildTechUpgrade (CenterGuildTechUpgradeAsk) returns (CenterGuildTechUpgradeAnswer);
+
+  // 拍卖行领域（AuctionActor 按 SectorId 分片）
+  rpc AuctionList (CenterAuctionListAsk) returns (CenterAuctionListAnswer);
+  rpc AuctionSell (CenterAuctionSellAsk) returns (CenterAuctionSellAnswer);
+  rpc AuctionBidOrBuy (CenterAuctionBidOrBuyAsk) returns (CenterAuctionBidOrBuyAnswer);
+  rpc AuctionCancel (CenterAuctionCancelAsk) returns (CenterAuctionCancelAnswer);
+
+  // 跨服组队领域（TeamMgrActor）
+  rpc TeamList (CenterTeamListAsk) returns (CenterTeamListAnswer);
+  rpc TeamCreate (CenterTeamCreateAsk) returns (CenterTeamCreateAnswer);
+  rpc TeamJoin (CenterTeamJoinAsk) returns (CenterTeamJoinAnswer);
+  rpc TeamLeave (CenterTeamLeaveAsk) returns (CenterTeamLeaveAnswer);
+  rpc TeamManage (CenterTeamManageAsk) returns (CenterTeamManageAnswer);
+
+  // 跨服副本与竞技场匹配领域（MatchActor）
+  rpc MatchStart (CenterMatchStartAsk) returns (CenterMatchStartAnswer);
+  rpc MatchCancel (CenterMatchCancelAsk) returns (CenterMatchCancelAnswer);
+
+  // 好友与多频道聊天领域（SocialChatService）
+  rpc FriendList (CenterFriendListAsk) returns (CenterFriendListAnswer);
+  rpc FriendAction (CenterFriendActionAsk) returns (CenterFriendActionAnswer);
+  rpc ChatSend (CenterChatSendAsk) returns (CenterChatSendAnswer);
+  rpc ChatHistory (CenterChatHistoryAsk) returns (CenterChatHistoryAnswer);
+
+  // 世界 Boss 领域（WorldBossActor）
+  rpc WorldBossList (CenterWorldBossListAsk) returns (CenterWorldBossListAnswer);
+  rpc WorldBossReportKilled (CenterWorldBossReportKilledAsk) returns (CenterWorldBossReportKilledAnswer);
+}
+
+// ==================== 在线路由索引 ====================
+message CenterPlayerOnlineAsk {
+  string accountId = 1;
+  int64 roleId = 2;
+  int32 sectorId = 3;
+  int32 currentNodeId = 4;
+  string name = 5;
+  int32 profession = 6;
+  int32 level = 7;
+  int64 combatPower = 8;
+  int32 mapId = 9;
+  int32 lineId = 10;
+  int64 guildId = 11;
+}
+message CenterPlayerOnlineAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+}
+
+message CenterPlayerUpdateAsk {
+  int64 roleId = 1;
+  int32 currentNodeId = 2;
+  int32 level = 3;
+  int64 combatPower = 4;
+  int32 mapId = 5;
+  int32 lineId = 6;
+  int64 guildId = 7;
+}
+message CenterPlayerUpdateAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+}
+
+message CenterPlayerOfflineAsk {
+  int64 roleId = 1;
+  int32 fromNodeId = 2;
+}
+message CenterPlayerOfflineAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+}
+
+message CenterQueryOnlineRoleAsk {
+  int64 roleId = 1;
+}
+message CenterQueryOnlineRoleAnswer {
+  bool online = 1;
+  int32 sectorId = 2;
+  int32 currentNodeId = 3;
+  string name = 4;
+  int32 profession = 5;
+  int32 level = 6;
+  int64 combatPower = 7;
+  int64 guildId = 8;
+  int64 teamId = 9;
+}
+
+// ==================== 跨服分线与动态副本路由 ====================
+message CenterRouteCrossMapAsk {
+  int32 mapId = 1;
+  int32 preferredLineId = 2;
+}
+message CenterRouteCrossMapAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  int32 targetCrossNodeId = 3;
+  int64 mapInstanceId = 4;
+  int32 lineId = 5;
+  string reservationToken = 6;
+  float spawnX = 7;
+  float spawnY = 8;
+  float spawnZ = 9;
+}
+
+message CenterQueryCrossLinesAsk {
+  int32 mapId = 1;
+}
+message CenterQueryCrossLinesAnswer {
+  bool ok = 1;
+  bytes linesPayload = 2;
+}
+
+message CenterMapClosedAsk {
+  int64 mapInstanceId = 1;
+  int32 crossNodeId = 2;
+}
+message CenterMapClosedAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+}
+
+// ==================== 公会领域 ====================
+message CenterGuildListAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  proto.GuildListReq req = 3;
+}
+message CenterGuildListAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.GuildListResp resp = 4;
+}
+
+message CenterGuildCreateAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  string roleName = 3;
+  int32 profession = 4;
+  int32 level = 5;
+  int64 combatPower = 6;
+  proto.GuildCreateReq req = 7;
+}
+message CenterGuildCreateAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int64 guildId = 4;
+  string guildName = 5;
+  proto.GuildCreateResp resp = 6;
+}
+
+message CenterGuildJoinAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  string roleName = 3;
+  int32 profession = 4;
+  int32 level = 5;
+  int64 combatPower = 6;
+  proto.GuildJoinReq req = 7;
+}
+message CenterGuildJoinAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int64 guildId = 4;
+  string guildName = 5;
+  proto.GuildJoinResp resp = 6;
+}
+
+message CenterGuildLeaveAsk {
+  int64 roleId = 1;
+  proto.GuildLeaveReq req = 2;
+}
+message CenterGuildLeaveAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.GuildLeaveResp resp = 4;
+}
+
+message CenterGuildManageAsk {
+  int64 roleId = 1;
+  proto.GuildManageReq req = 2;
+}
+message CenterGuildManageAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.GuildManageResp resp = 4;
+}
+
+message CenterGuildDonateAsk {
+  int64 roleId = 1;
+  proto.GuildDonateReq req = 2;
+}
+message CenterGuildDonateAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int64 contribGained = 4;
+  proto.GuildDonateResp resp = 5;
+}
+
+message CenterGuildTechUpgradeAsk {
+  int64 roleId = 1;
+  proto.GuildTechUpgradeReq req = 2;
+}
+message CenterGuildTechUpgradeAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.GuildTechUpgradeResp resp = 4;
+}
+
+// ==================== 拍卖行领域 ====================
+message CenterAuctionListAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  proto.AuctionListReq req = 3;
+}
+message CenterAuctionListAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.AuctionListResp resp = 4;
+}
+
+message CenterAuctionSellAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  string roleName = 3;
+  int32 category = 4;
+  int64 startPrice = 5;
+  int64 buyoutPrice = 6;
+  int32 durationHours = 7;
+  proto.ItemData itemSnapshot = 8;
+}
+message CenterAuctionSellAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.AuctionSellResp resp = 4;
+}
+
+message CenterAuctionBidOrBuyAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  string roleName = 3;
+  proto.AuctionBidOrBuyReq req = 4;
+}
+message CenterAuctionBidOrBuyAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int64 actualCost = 4;
+  proto.AuctionBidOrBuyResp resp = 5;
+}
+
+message CenterAuctionCancelAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  proto.AuctionCancelReq req = 3;
+}
+message CenterAuctionCancelAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.AuctionCancelResp resp = 4;
+}
+
+// ==================== 跨服组队领域 ====================
+message CenterTeamListAsk {
+  int64 roleId = 1;
+  proto.TeamListReq req = 2;
+}
+message CenterTeamListAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.TeamListResp resp = 4;
+}
+
+message CenterTeamCreateAsk {
+  int64 roleId = 1;
+  proto.TeamCreateReq req = 2;
+}
+message CenterTeamCreateAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int64 teamId = 4;
+  proto.TeamCreateResp resp = 5;
+}
+
+message CenterTeamJoinAsk {
+  int64 roleId = 1;
+  proto.TeamJoinReq req = 2;
+}
+message CenterTeamJoinAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int64 teamId = 4;
+  proto.TeamJoinResp resp = 5;
+}
+
+message CenterTeamLeaveAsk {
+  int64 roleId = 1;
+  proto.TeamLeaveReq req = 2;
+}
+message CenterTeamLeaveAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.TeamLeaveResp resp = 4;
+}
+
+message CenterTeamManageAsk {
+  int64 roleId = 1;
+  string roleName = 2;
+  proto.TeamManageReq req = 3;
+}
+message CenterTeamManageAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  int64 joinedTeamId = 4;
+  proto.TeamManageResp resp = 5;
+}
+
+// ==================== 跨服匹配领域 ====================
+message CenterMatchStartAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  int32 currentNodeId = 3;
+  string roleName = 4;
+  proto.MatchStartReq req = 5;
+}
+message CenterMatchStartAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.MatchStartResp resp = 4;
+}
+
+message CenterMatchCancelAsk {
+  int64 roleId = 1;
+  proto.MatchCancelReq req = 2;
+}
+message CenterMatchCancelAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.MatchCancelResp resp = 4;
+}
+
+// ==================== 好友与多频道聊天领域 ====================
+message CenterFriendListAsk {
+  int64 roleId = 1;
+  proto.FriendListReq req = 2;
+}
+message CenterFriendListAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.FriendListResp resp = 4;
+}
+
+message CenterFriendActionAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  string roleName = 3;
+  int32 profession = 4;
+  int32 level = 5;
+  int64 combatPower = 6;
+  proto.FriendActionReq req = 7;
+}
+message CenterFriendActionAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.FriendActionResp resp = 4;
+}
+
+message CenterChatSendAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  string roleName = 3;
+  int32 profession = 4;
+  int64 guildId = 5;
+  int64 teamId = 6;
+  proto.ChatSendReq req = 7;
+}
+message CenterChatSendAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.ChatSendResp resp = 4;
+}
+
+message CenterChatHistoryAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+  int64 guildId = 3;
+  int64 teamId = 4;
+  proto.ChatHistoryReq req = 5;
+}
+message CenterChatHistoryAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.ChatHistoryResp resp = 4;
+}
+
+// ==================== 世界 Boss 领域 ====================
+message CenterWorldBossListAsk {
+  int64 roleId = 1;
+  int32 sectorId = 2;
+}
+message CenterWorldBossListAnswer {
+  bool ok = 1;
+  int32 errorCode = 2;
+  string message = 3;
+  proto.WorldBossListResp resp = 4;
+}
+
+message CenterWorldBossReportKilledAsk {
+  int32 bossId = 1;
+  int32 sectorId = 2;
+  string killerName = 3;
+}
+message CenterWorldBossReportKilledAnswer {
+  bool ok = 1;
+}

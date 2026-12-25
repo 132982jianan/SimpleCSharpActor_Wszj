@@ -1,0 +1,15 @@
+##column#var,##type,##,
+maxRolePerSector,int,每区最大角色槽位数,4
+initGold,long,初始金币,10000
+initBindDiamond,long,初始绑定钻石,1000
+initDiamond,long,初始钻石,500
+bagCapacity,int,默认背包容量,100
+chatHistoryLimit,int,频道聊天历史条数,50
+chatMaxContentLen,int,单条聊天最大字数,200
+guildCreateGold,long,创建公会消耗金币,5000
+auctionTaxPct,int,拍卖行成交税率千分比,50
+respawnCostDiamond,int,原地复活消耗钻石,50
+mapLineSoftLimit,int,单分线软人数上限,150
+dodgeStaminaCost,int,动作翻滚消耗耐力,30
+dodgeCooldownMs,int,动作翻滚冷却毫秒,1500
+defaultBirthMapId,int,新角色默认出生主城地图,101

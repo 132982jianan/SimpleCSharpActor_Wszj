@@ -1,0 +1,26 @@
+fileFormatVersion: 2
+guid: d4f8c2a1b6e94f3a8c5d1e2f3a4b5c6d
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 18
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 0
+  fontName: 
+  fallbackFontReferences: []
+  customCharacters: 
+  fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
+  fontNames:
+  - Microsoft YaHei
+  - Microsoft YaHei UI
+  - SimHei
+  - PingFang SC
+  - Arial
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

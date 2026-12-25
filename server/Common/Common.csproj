@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore.HealthChecks" />
+    <PackageReference Include="Grpc.AspNetCore.Server.Reflection" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
+    <PackageReference Include="MongoDB.Driver" />
+    <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="nacos-sdk-csharp" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="..\..\protobuf\client\*.proto" GrpcServices="None" AdditionalImportDirs="..\..\protobuf\client;..\..\protobuf\rpc" />
+    <Protobuf Include="..\..\protobuf\rpc\*.proto" GrpcServices="Both" AdditionalImportDirs="..\..\protobuf\client;..\..\protobuf\rpc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\conf\*.yml" LogicalName="Common.Resources.conf.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\config\json\*.json" LogicalName="Common.Resources.config.json.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

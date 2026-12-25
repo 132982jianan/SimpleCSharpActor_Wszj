@@ -1,0 +1,128 @@
+# ==============================================================================
+# SimpleCSharpActor (3D Action MMORPG) - Open Source .gitignore
+# Covers: .NET 8 Server/Robot, Unity 2022.3 + HybridCLR, Vue/Vite Insight Web,
+#         Luban/Excel, Docker Compose deploy runtime data & local secrets, IDEs
+# ==============================================================================
+
+# ==================== 1. OS & Local Temp Files ====================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*~
+*.swp
+*.swo
+*.tmp
+*.bak
+~$*
+
+# ==================== 2. IDEs & Editors ====================
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.sln.iml
+.claude/
+.cursor/
+.codex/
+.gemini/
+
+# ==================== 3. .NET 8 / C# Server & Robot ====================
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+artifacts/
+TestResults/
+BenchmarkDotNet.Artifacts/
+project.lock.json
+project.fragment.lock.json
+*.nupkg
+*.snupkg
+*.cache
+*.pdb
+*.coverage
+*.coveragexml
+_ReSharper*/
+*.[Rr]e[Ss]harper
+
+# ==================== 4. Unity 2022.3 + HybridCLR ====================
+# Unity generated directories
+client_unity_hybirdclr/[Ll]ibrary/
+client_unity_hybirdclr/[Tt]emp/
+client_unity_hybirdclr/[Oo]bj/
+client_unity_hybirdclr/[Bb]uild/
+client_unity_hybirdclr/[Bb]uilds/
+client_unity_hybirdclr/[Ll]ogs/
+client_unity_hybirdclr/[Uu]ser[Ss]ettings/
+client_unity_hybirdclr/[Mm]emoryCaptures/
+client_unity_hybirdclr/[Rr]ecordings/
+client_unity_hybirdclr/Assets/AssetStoreTools*
+client_unity_hybirdclr/Assets/AddressableAssetsData/*/*.bin*
+client_unity_hybirdclr/Assets/StreamingAssets/aa.meta
+client_unity_hybirdclr/Assets/StreamingAssets/aa/*
+
+# HybridCLR generated build & stripped AOT artifacts
+client_unity_hybirdclr/HybridCLRData/
+client_unity_hybirdclr/Assets/StreamingAssets/HotUpdateDlls/*.bytes
+client_unity_hybirdclr/Assets/StreamingAssets/HotUpdateDlls/*.bytes.meta
+
+# Unity auto-generated IDE project files (scoped so server/*.sln & *.csproj stay tracked!)
+client_unity_hybirdclr/*.csproj
+client_unity_hybirdclr/*.unityproj
+client_unity_hybirdclr/*.sln
+client_unity_hybirdclr/*.pidb
+client_unity_hybirdclr/*.booproj
+client_unity_hybirdclr/*.svd
+client_unity_hybirdclr/*.mdb
+client_unity_hybirdclr/*.opendb
+client_unity_hybirdclr/*.VC.db
+client_unity_hybirdclr/*.pidb.meta
+client_unity_hybirdclr/*.pdb.meta
+client_unity_hybirdclr/*.mdb.meta
+client_unity_hybirdclr/sysinfo.txt
+client_unity_hybirdclr/crashlytics-build.properties
+
+# Unity build packages & crash dumps
+*.apk
+*.aab
+*.unitypackage
+*.app
+crash.dmp
+
+# ==================== 5. Node.js / Vite / Vue (Insight Web) ====================
+node_modules/
+dist/
+dist-ssr/
+.vite/
+.npm/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ==================== 6. Docker Deploy Runtime Data, Logs & Secrets ====================
+deploy/data/
+deploy/logs/
+logs/
+*.log
+
+
+# ==================== 7. Luban / Excel / Protobuf Temp ====================
+excel/.tmp_*
+excel/Excels/~$*
+excel/.luban_cache/

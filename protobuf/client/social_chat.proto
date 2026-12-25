@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package proto;
+
+import "error.proto";
+
+// 查询好友/黑名单/申请列表
+message FriendListReq {}
+message FriendListResp {
+  ErrorCode code = 1;                 // 错误码
+  repeated FriendEntry friends = 2;   // 好友列表
+  repeated FriendEntry requests = 3;  // 待处理好友申请
+  repeated FriendEntry blacklist = 4; // 黑名单
+}
+
+// 好友操作（1=发起申请 2=同意申请 3=拒绝申请 4=删除好友 5=拉黑 6=移除黑名单 7=赠礼加好感）
+message FriendActionReq {
+  int32 actionType = 1;   // 操作类型
+  int64 targetRoleId = 2; // 目标角色 ID
+}
+message FriendActionResp {
+  ErrorCode code = 1;     // 错误码
+  int64 targetRoleId = 2; // 目标角色 ID
+  int32 intimacy = 3;     // 最新好感度
+}
+
+// 发送多频道聊天消息
+message ChatSendReq {
+  int32 channel = 1;      // ChatChannel
+  int64 targetRoleId = 2; // 私聊目标角色 ID（非私聊填 0）
+  string content = 3;     // 聊天内容
+}
+message ChatSendResp {
+  ErrorCode code = 1;          // 错误码
+  ChatMessageEntry message = 2;// 发送成功的消息回执
+}
+
+// 拉取频道聊天历史
+message ChatHistoryReq {
+  int32 channel = 1;      // ChatChannel
+  int64 targetRoleId = 2; // 私聊对象 ID
+}
+message ChatHistoryResp {
+  ErrorCode code = 1;                    // 错误码
+  int32 channel = 2;                     // 频道
+  repeated ChatMessageEntry messages = 3;// 历史消息列表（近 50 条）
+}
+
+// 新聊天消息实时推送
+message ChatMessagePush {
+  ChatMessageEntry message = 1; // 聊天消息
+}
+
+// 全服跑马灯系统公告推送
+message SystemMarqueePush {
+  string content = 1; // 跑马灯公告文本
+  int32 priority = 2; // 优先级（1=普通 2=重要）
+  int64 sendTime = 3; // 广播时间戳
+}
+
+//////////下面是一些结构//////////
+
+// 聊天频道枚举
+enum ChatChannel {
+  ChatChannelNone = 0;    // 无效
+  ChatChannelWorld = 1;   // 全服世界频道
+  ChatChannelSector = 2;  // 本区服频道
+  ChatChannelNearby = 3;  // 当前场景附近 AOI 频道
+  ChatChannelTeam = 4;    // 队伍频道
+  ChatChannelGuild = 5;   // 公会频道
+  ChatChannelPrivate = 6; // 私聊频道
+}
+
+// 好友条目
+message FriendEntry {
+  int64 roleId = 1;      // 角色 ID
+  int32 sectorId = 2;    // 归属区服 ID
+  string name = 3;       // 昵称
+  int32 profession = 4;  // 职业
+  int32 level = 5;       // 等级
+  int64 combatPower = 6; // 战力
+  int32 intimacy = 7;    // 好感度
+  bool online = 8;       // 是否在线
+}
+
+// 单条聊天消息
+message ChatMessageEntry {
+  int64 msgUid = 1;           // 消息唯一 ID
+  int32 channel = 2;          // ChatChannel
+  int64 senderRoleId = 3;     // 发送者角色 ID
+  int32 senderSectorId = 4;   // 发送者区服 ID
+  string senderName = 5;      // 发送者昵称
+  int32 senderProfession = 6; // 发送者职业
+  int64 targetRoleId = 7;     // 私聊目标角色 ID
+  string content = 8;         // 文本内容
+  int64 sendTime = 9;         // 发送逻辑时间戳
+}

@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 查询邮件列表
+message MailListReq {}
+message MailListResp {
+  ErrorCode code = 1;           // 错误码
+  repeated MailEntry mails = 2; // 邮件列表
+}
+
+// 领取邮件附件（mailId=0 表示一键领取全部）
+message MailClaimReq {
+  int64 mailId = 1; // 邮件 ID（0=一键领取）
+}
+message MailClaimResp {
+  ErrorCode code = 1;            // 错误码
+  repeated int64 claimedIds = 2; // 成功领取的邮件 ID 列表
+  repeated IntPair rewards = 3;  // 汇总领取的附件明细
+}
+
+// 删除邮件（mailId=0 表示一键删除所有已读已领邮件）
+message MailDeleteReq {
+  int64 mailId = 1; // 邮件 ID
+}
+message MailDeleteResp {
+  ErrorCode code = 1;            // 错误码
+  repeated int64 deletedIds = 2; // 已删除邮件 ID 列表
+}
+
+// 运营活动领奖（1=每日签到 2=七日目标 3=每日活跃度宝箱 4=战令等级奖励）
+message ActivityClaimReq {
+  int32 activityType = 1; // 活动类型
+  int32 targetId = 2;     // 目标天/宝箱/战令等级 ID
+}
+message ActivityClaimResp {
+  ErrorCode code = 1;           // 错误码
+  int32 activityType = 2;       // 活动类型
+  int32 targetId = 3;           // 已领取 ID
+  repeated IntPair rewards = 4; // 奖励明细
+}
+
+// 收到新邮件推送
+message MailNewPush {
+  MailEntry mail = 1; // 新邮件内容
+}
+
+//////////下面是一些结构//////////
+
+// 邮件详情条目
+message MailEntry {
+  int64 mailId = 1;                 // 邮件唯一 ID
+  string title = 2;                 // 邮件标题
+  string content = 3;               // 邮件正文
+  string senderName = 4;            // 发件人
+  int64 sendTime = 5;               // 发送逻辑时间戳
+  int64 expireAt = 6;               // 过期时间戳
+  bool read = 7;                    // 是否已读
+  bool claimed = 8;                 // 附件是否已领
+  repeated IntPair attachments = 9; // 附件列表（itemId -> count，负值表示货币类型）
+}

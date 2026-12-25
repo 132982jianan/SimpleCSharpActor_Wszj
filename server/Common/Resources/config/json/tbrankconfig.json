@@ -1,0 +1,44 @@
+[
+  {
+    "rankId": 1,
+    "name": "本服战力榜",
+    "redisKey": "mmo:rank:s{sectorId}:power",
+    "topN": 50,
+    "isCross": false
+  },
+  {
+    "rankId": 2,
+    "name": "本服等级榜",
+    "redisKey": "mmo:rank:s{sectorId}:level",
+    "topN": 50,
+    "isCross": false
+  },
+  {
+    "rankId": 3,
+    "name": "本服爬塔榜",
+    "redisKey": "mmo:rank:s{sectorId}:tower",
+    "topN": 50,
+    "isCross": false
+  },
+  {
+    "rankId": 4,
+    "name": "跨服竞技榜",
+    "redisKey": "mmo:rank:cross:arena",
+    "topN": 50,
+    "isCross": true
+  },
+  {
+    "rankId": 5,
+    "name": "跨服战力榜",
+    "redisKey": "mmo:rank:cross:power",
+    "topN": 50,
+    "isCross": true
+  },
+  {
+    "rankId": 6,
+    "name": "本服公会榜",
+    "redisKey": "mmo:rank:s{sectorId}:guild",
+    "topN": 50,
+    "isCross": false
+  }
+]

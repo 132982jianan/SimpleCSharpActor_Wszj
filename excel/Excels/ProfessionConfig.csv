@@ -1,0 +1,7 @@
+##var,id,name,baseHp,baseMp,baseAttack,baseMagicAttack,baseArmorP,baseArmorM,baseCritRate,moveSpeed,birthMapId,spawnX,spawnZ,initSkillIds
+##type,int,string,int,int,int,int,int,int,int,int,int,float,float,"(list#sep=|),int"
+##,职业ID,职业名,基础生命,基础法力,基础物攻,基础法攻,基础物防,基础法防,基础暴击千分比,移速厘米每秒,出生图,出生X,出生Z,初始技能列表
+,1,战士,1800,400,145,60,90,65,150,550,101,50,50,1001|1002|1003|1004|1005|1006
+,2,法师,1250,900,65,170,55,95,180,520,101,50,50,2001|2002|2003|2004|2005|2006
+,3,刺客,1400,550,165,80,65,60,260,600,101,50,50,3001|3002|3003|3004|3005|3006
+,4,弓手,1350,600,155,85,60,65,220,580,101,50,50,4001|4002|4003|4004|4005|4006

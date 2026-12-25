@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 检索本区拍卖行列表
+message AuctionListReq {
+  int32 category = 1; // 分类筛选（0=全部）
+  string keyword = 2; // 物品名或卖家关键字
+  bool onlyMine = 3;  // 仅看本人寄售
+}
+message AuctionListResp {
+  ErrorCode code = 1;                  // 错误码
+  repeated AuctionItemEntry items = 2; // 拍品列表
+}
+
+// 上架非绑定物品至拍卖行
+message AuctionSellReq {
+  int64 itemUid = 1;      // 背包道具 UID
+  int32 count = 2;        // 上架数量
+  int64 startPrice = 3;   // 起拍价（钻石）
+  int64 buyoutPrice = 4;  // 一口价（钻石）
+  int32 durationHours = 5;// 上架时长（12 / 24 / 48）
+}
+message AuctionSellResp {
+  ErrorCode code = 1;        // 错误码
+  AuctionItemEntry item = 2; // 上架成功的拍品
+}
+
+// 竞拍加价或一口价直购
+message AuctionBidOrBuyReq {
+  int64 auctionId = 1; // 拍品 ID
+  bool buyout = 2;     // true=一口价直购 false=竞拍加价
+  int64 bidPrice = 3;  // 竞拍出价
+}
+message AuctionBidOrBuyResp {
+  ErrorCode code = 1;  // 错误码
+  int64 auctionId = 2; // 拍品 ID
+  bool dealClosed = 3; // 是否已成交
+  int64 currentBid = 4;// 最新最高价
+}
+
+// 下架本人未成交拍品
+message AuctionCancelReq {
+  int64 auctionId = 1; // 拍品 ID
+}
+message AuctionCancelResp {
+  ErrorCode code = 1;  // 错误码
+  int64 auctionId = 2; // 已下架拍品 ID
+}
+
+// 查询多页签商城货架
+message ShopListReq {
+  int32 tabType = 1; // 0=全页签
+}
+message ShopListResp {
+  ErrorCode code = 1;              // 错误码
+  repeated ShopItemView items = 2; // 货架列表
+}
+
+// 商城购买物品
+message ShopBuyReq {
+  int32 shopItemId = 1; // 商品配置 ID
+  int32 buyCount = 2;   // 购买份数
+}
+message ShopBuyResp {
+  ErrorCode code = 1;    // 错误码
+  int32 shopItemId = 2;  // 商品 ID
+  int32 boughtToday = 3; // 今日最新已购次数
+}
+
+// 商城货架同步推送
+message ShopListPush {
+  repeated ShopItemView items = 1; // 全量货架
+}
+
+//////////下面是一些结构//////////
+
+// 拍卖行拍品条目
+message AuctionItemEntry {
+  int64 auctionId = 1;     // 拍品唯一 ID
+  int32 sectorId = 2;      // 归属区服 ID
+  int64 sellerRoleId = 3;  // 卖家角色 ID
+  string sellerName = 4;   // 卖家昵称
+  ItemData item = 5;       // 拍品道具详情
+  int32 category = 6;      // 分类（1=装备 2=材料 3=宝石 4=消耗品）
+  int64 startPrice = 7;    // 起拍价（钻石）
+  int64 currentBid = 8;    // 当前最高竞价
+  int64 buyoutPrice = 9;   // 一口价（钻石，0=不可一口价）
+  int64 bidderRoleId = 10; // 当前最高出价者
+  int64 expireAt = 11;     // 截止逻辑时间戳
+}
+
+// 商城货架商品条目
+message ShopItemView {
+  int32 shopItemId = 1;   // 商城条目 ID
+  int32 tabType = 2;      // 页签（1=常规 2=每日限购 3=荣誉商店 4=公会商店）
+  int32 itemId = 3;       // 售卖道具配置 ID
+  int32 itemCount = 4;    // 单次购买获得数量
+  int32 currencyType = 5; // 消耗货币类型
+  int64 price = 6;        // 单价
+  int32 dailyLimit = 7;   // 每日限购（0=不限购）
+  int32 boughtToday = 8;  // 今日已购次数
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "maxRolePerSector": 4,
+    "initGold": 10000,
+    "initBindDiamond": 1000,
+    "initDiamond": 500,
+    "bagCapacity": 100,
+    "chatHistoryLimit": 50,
+    "chatMaxContentLen": 200,
+    "guildCreateGold": 5000,
+    "auctionTaxPct": 50,
+    "respawnCostDiamond": 50,
+    "mapLineSoftLimit": 150,
+    "dodgeStaminaCost": 30,
+    "dodgeCooldownMs": 1500,
+    "defaultBirthMapId": 101
+  }
+]

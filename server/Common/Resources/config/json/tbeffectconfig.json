@@ -1,0 +1,314 @@
+[
+  {
+    "id": 101,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1100,20,0,0,100,0,0",
+    "desc": "战士普攻110%物伤+10%吸血"
+  },
+  {
+    "id": 102,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1350,30,50,0,100,0,0",
+    "desc": "战士二连135%物伤"
+  },
+  {
+    "id": 103,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1650,45,100,200,150,10,30",
+    "desc": "战士三段斩杀"
+  },
+  {
+    "id": 104,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1400,40,0,0,0,0,0",
+    "desc": "冲锋范围伤害"
+  },
+  {
+    "id": 105,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,650,15,0,0,100,0,0",
+    "desc": "旋风每跳伤害"
+  },
+  {
+    "id": 106,
+    "effectType": "HEAL_CALC",
+    "effectParams": "1100,120,80",
+    "desc": "治疗回血"
+  },
+  {
+    "id": 107,
+    "effectType": "MODIFY_MP",
+    "effectParams": "40,100",
+    "desc": "回蓝"
+  },
+  {
+    "id": 108,
+    "effectType": "ADD_SHIELD",
+    "effectParams": "150,1200,150",
+    "desc": "添加吸收护盾"
+  },
+  {
+    "id": 109,
+    "effectType": "ADD_BUFF",
+    "effectParams": "2001,1,2000,1000",
+    "desc": "施加2秒眩晕"
+  },
+  {
+    "id": 110,
+    "effectType": "DISPEL_BUFF",
+    "effectParams": "DEBUFF_ALL,3,0",
+    "desc": "驱散最多3个负面Buff"
+  },
+  {
+    "id": 111,
+    "effectType": "TELEPORT",
+    "effectParams": "10,POINT",
+    "desc": "定点闪现10米"
+  },
+  {
+    "id": 112,
+    "effectType": "DASH_CHARGE",
+    "effectParams": "12,2",
+    "desc": "向目标冲锋停在2米前"
+  },
+  {
+    "id": 113,
+    "effectType": "KNOCKBACK",
+    "effectParams": "6,CASTER,2001",
+    "desc": "击退6米撞墙眩晕"
+  },
+  {
+    "id": 114,
+    "effectType": "PULL_GATHER",
+    "effectParams": "800,CENTER",
+    "desc": "聚怪牵引吸附"
+  },
+  {
+    "id": 115,
+    "effectType": "SPAWN_DOT_ZONE",
+    "effectParams": "FOLLOW,5,3000,500,105,0,ENEMY",
+    "desc": "跟随持续旋风区域"
+  },
+  {
+    "id": 116,
+    "effectType": "SPAWN_TRAP",
+    "effectParams": "2.5,5,500,15000,3,202,2004",
+    "desc": "地面触发冰霜爆裂陷阱"
+  },
+  {
+    "id": 117,
+    "effectType": "CHAIN_BOUNCE",
+    "effectParams": "5,10,120,401,0,2003",
+    "desc": "链式弹射5次"
+  },
+  {
+    "id": 118,
+    "effectType": "SUMMON_UNIT",
+    "effectParams": "1002,30000,1,700,800",
+    "desc": "召唤灵狼30秒"
+  },
+  {
+    "id": 119,
+    "effectType": "REDUCE_COOLDOWN",
+    "effectParams": "3005,0,1000",
+    "desc": "刷新处决冷却"
+  },
+  {
+    "id": 120,
+    "effectType": "TAUNT",
+    "effectParams": "8,4000",
+    "desc": "8米范围嘲讽4秒"
+  },
+  {
+    "id": 121,
+    "effectType": "AURA_PULSE",
+    "effectParams": "10,ALLY,1008",
+    "desc": "10米友方移速暴击光环"
+  },
+  {
+    "id": 122,
+    "effectType": "THREAT_MODIFY",
+    "effectParams": "500",
+    "desc": "额外增加仇恨"
+  },
+  {
+    "id": 123,
+    "effectType": "MODIFY_NUMERIC",
+    "effectParams": "ARMOR_P,PCT,400",
+    "desc": "物防+40%"
+  },
+  {
+    "id": 124,
+    "effectType": "MODIFY_NUMERIC",
+    "effectParams": "REFLECT_PCT,ADD,300",
+    "desc": "反伤+30%"
+  },
+  {
+    "id": 125,
+    "effectType": "MODIFY_NUMERIC",
+    "effectParams": "MOVE_SPEED,PCT,200",
+    "desc": "移速+20%"
+  },
+  {
+    "id": 126,
+    "effectType": "MODIFY_NUMERIC",
+    "effectParams": "CRIT_RATE,ADD,150",
+    "desc": "暴击+15%"
+  },
+  {
+    "id": 127,
+    "effectType": "MODIFY_NUMERIC",
+    "effectParams": "DMG_RED_PCT,ADD,250",
+    "desc": "减伤+25%"
+  },
+  {
+    "id": 128,
+    "effectType": "MODIFY_NUMERIC",
+    "effectParams": "ARMOR_P,PCT,-200",
+    "desc": "破甲易伤-20%"
+  },
+  {
+    "id": 129,
+    "effectType": "MODIFY_NUMERIC",
+    "effectParams": "MOVE_SPEED,PCT,-400",
+    "desc": "减速-40%"
+  },
+  {
+    "id": 130,
+    "effectType": "SET_STATE_FLAG",
+    "effectParams": "STATE_STUN,1",
+    "desc": "眩晕状态位"
+  },
+  {
+    "id": 131,
+    "effectType": "SET_STATE_FLAG",
+    "effectParams": "STATE_SUPER_ARMOR,1",
+    "desc": "霸体状态位"
+  },
+  {
+    "id": 132,
+    "effectType": "SET_STATE_FLAG",
+    "effectParams": "STATE_INVINCIBLE,1",
+    "desc": "无敌状态位"
+  },
+  {
+    "id": 133,
+    "effectType": "SET_STATE_FLAG",
+    "effectParams": "STATE_STEALTH,1",
+    "desc": "潜行状态位"
+  },
+  {
+    "id": 134,
+    "effectType": "REGISTER_TRIGGER",
+    "effectParams": "ON_BEFORE_FATAL,1000,30000,0,108",
+    "desc": "致命伤触发护盾"
+  },
+  {
+    "id": 135,
+    "effectType": "REGISTER_TRIGGER",
+    "effectParams": "ON_CRIT,1000,2000,0,107",
+    "desc": "暴击回蓝"
+  },
+  {
+    "id": 201,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "MAGIC,1150,25,0,0,0,0,0",
+    "desc": "奥术飞弹法伤"
+  },
+  {
+    "id": 202,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "MAGIC,1600,45,50,0,0,0,0",
+    "desc": "烈焰火球法伤"
+  },
+  {
+    "id": 203,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "MAGIC,1300,35,0,0,0,0,0",
+    "desc": "寒冰星环法伤"
+  },
+  {
+    "id": 204,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "MAGIC,350,15,0,0,0,0,0",
+    "desc": "灼烧跳伤"
+  },
+  {
+    "id": 205,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "MAGIC,2600,120,200,0,0,0,0",
+    "desc": "炎爆印记到期引爆伤害"
+  },
+  {
+    "id": 301,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1050,15,100,0,0,0,0",
+    "desc": "影刃普攻"
+  },
+  {
+    "id": 302,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1300,25,200,0,0,0,0",
+    "desc": "影刃二连"
+  },
+  {
+    "id": 303,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1650,40,250,150,0,0,0",
+    "desc": "暗影突袭背击伤害"
+  },
+  {
+    "id": 304,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1350,30,100,0,0,0,0",
+    "desc": "剧毒扇斩"
+  },
+  {
+    "id": 305,
+    "effectType": "DAMAGE_BY_TARGET_BUFF",
+    "effectParams": "2006,600,550,1,TRUE,400,200",
+    "desc": "引爆流血层数真伤"
+  },
+  {
+    "id": 306,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1900,60,150,250,0,15,35",
+    "desc": "绝命处决斩杀"
+  },
+  {
+    "id": 307,
+    "effectType": "DAMAGE_PERCENT_HP",
+    "effectParams": "TARGET_MAX_HP,50,1500,TRUE",
+    "desc": "流血跳伤"
+  },
+  {
+    "id": 401,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1150,20,50,0,0,0,0",
+    "desc": "疾风箭矢"
+  },
+  {
+    "id": 402,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1550,40,100,350,0,0,0",
+    "desc": "穿云直箭破甲"
+  },
+  {
+    "id": 403,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1300,30,50,0,0,0,0",
+    "desc": "震荡箭伤害"
+  },
+  {
+    "id": 901,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "PHYS,1000,10,0,0,0,0,0",
+    "desc": "怪物普通撕咬"
+  },
+  {
+    "id": 902,
+    "effectType": "DAMAGE_CALC",
+    "effectParams": "MAGIC,1500,40,0,0,0,0,0",
+    "desc": "Boss火焰吐息"
+  }
+]

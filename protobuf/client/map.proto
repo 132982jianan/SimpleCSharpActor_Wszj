@@ -1,0 +1,208 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 进入地图获取首帧 AOI 快照
+message MapEnterReq {}
+message MapEnterResp {
+  ErrorCode code = 1;                   // 错误码
+  int32 mapId = 2;                      // 地图配置 ID
+  int64 mapInstanceId = 3;              // 地图实例 ID
+  int32 lineId = 4;                     // 分线号
+  bool isCross = 5;                     // 是否跨服地图
+  bool isSafeZone = 6;                  // 是否安全区
+  MapEntityBrief self = 7;              // 自身实体状态
+  repeated MapEntityBrief entities = 8; // 九宫格 AOI 视野内实体列表
+}
+
+// 3D 移动与朝向同步
+message MapMoveReq {
+  Vector3Proto targetPos = 1; // 目标 3D 坐标
+  float yaw = 2;              // 朝向角
+  bool stopMove = 3;          // 是否停止移动
+}
+message MapMoveResp {
+  ErrorCode code = 1;   // 错误码
+  Vector3Proto pos = 2; // 服务端确认坐标
+  float yaw = 3;        // 服务端确认朝向
+}
+
+// 传送阵或 NPC 切换地图
+message MapChangeMapReq {
+  int32 targetMapId = 1; // 目标地图 ID
+  int32 portalId = 2;    // 传送阵 ID（0 表示主动回城或 NPC 传送）
+}
+message MapChangeMapResp {
+  ErrorCode code = 1;     // 错误码
+  bool crossTransfer = 2; // 是否触发跨服直连切服（客户端等待 CrossTransferPush）
+  int32 targetMapId = 3;  // 目标地图 ID
+}
+
+// 查询当前地图分线列表
+message MapLineListReq {}
+message MapLineListResp {
+  ErrorCode code = 1;             // 错误码
+  int32 mapId = 2;                // 当前地图 ID
+  int32 currentLineId = 3;        // 当前分线号
+  repeated MapLineInfo lines = 4; // 可用分线列表
+}
+
+// 切换当前地图分线
+message MapSwitchLineReq {
+  int32 targetLineId = 1; // 目标分线号
+}
+message MapSwitchLineResp {
+  ErrorCode code = 1;     // 错误码
+  int32 targetLineId = 2; // 目标分线号
+  bool crossTransfer = 3; // 是否触发跨节点切换
+}
+
+// 拾取地面掉落物
+message MapPickItemReq {
+  int64 dropEntityId = 1; // 掉落物实体 ID
+}
+message MapPickItemResp {
+  ErrorCode code = 1;     // 错误码
+  int64 dropEntityId = 2; // 掉落物实体 ID
+  int32 itemId = 3;       // 拾取的道具配置 ID
+  int32 count = 4;        // 数量
+}
+
+// 角色死亡复活
+message MapRespawnReq {
+  int32 respawnType = 1; // 1=安全主城复活 2=原地消耗货币复活
+}
+message MapRespawnResp {
+  ErrorCode code = 1;   // 错误码
+  int32 mapId = 2;      // 复活后所在地图 ID
+  Vector3Proto pos = 3; // 复活坐标
+}
+
+// 切换野外 PK 模式
+message MapSetPkModeReq {
+  int32 pkMode = 1; // 0=和平 1=队盟 2=全体
+}
+message MapSetPkModeResp {
+  ErrorCode code = 1; // 错误码
+  int32 pkMode = 2;   // 生效的 PK 模式
+}
+
+// 查看场景内目标玩家详情
+message MapInspectPlayerReq {
+  int64 targetRoleId = 1; // 目标角色 ID
+}
+message MapInspectPlayerResp {
+  ErrorCode code = 1;                // 错误码
+  RoleBrief brief = 2;               // 基础摘要
+  repeated EquipSlotData equips = 3; // 目标穿戴装备
+  string guildName = 4;              // 公会名
+  int32 titleId = 5;                 // 佩戴称号
+}
+
+// AOI 实体进入视野推送
+message MapEntityEnterPush {
+  repeated MapEntityBrief entities = 1; // 新进入视野的实体列表
+}
+
+// AOI 实体离开视野推送
+message MapEntityLeavePush {
+  repeated int64 entityIds = 1; // 离开视野的实体 ID 列表
+}
+
+// 实体移动广播推送
+message MapMovePush {
+  int64 entityId = 1;   // 实体 ID
+  Vector3Proto pos = 2; // 最新 3D 坐标
+  float yaw = 3;        // 朝向
+  bool moving = 4;      // 是否持续移动中
+  int32 moveSource = 5; // 移动来源（0=普通 1=技能主动位移 2=击退/吸附）
+}
+
+// 服务端权威位置纠偏推送
+message MapCorrectPosPush {
+  Vector3Proto pos = 1; // 纠偏后坐标
+  float yaw = 2;        // 朝向
+  string reason = 3;    // 纠偏原因
+}
+
+// 实体血蓝与外观变化推送
+message MapEntityStatPush {
+  int64 entityId = 1;  // 实体 ID
+  int32 hp = 2;        // 血量
+  int32 maxHp = 3;     // 最大血量
+  int32 mp = 4;        // 蓝量
+  int32 maxMp = 5;     // 最大蓝量
+  int32 level = 6;     // 等级
+  int32 titleId = 7;   // 称号
+  int32 fashionId = 8; // 时装
+  int32 wingLevel = 9; // 翅膀
+  int32 mountId = 10;  // 坐骑（0=下马）
+}
+
+// 同进程切换地图通知推送
+message MapSwitchPush {
+  int32 mapId = 1;         // 新地图 ID
+  int64 mapInstanceId = 2; // 新地图实例 ID
+  int32 lineId = 3;        // 分线 ID
+  Vector3Proto pos = 4;    // 出生坐标
+}
+
+// 玩家阵亡通知推送
+message MapPlayerDeadPush {
+  int64 killerEntityId = 1;     // 击杀者实体 ID
+  string killerName = 2;        // 击杀者名称
+  int32 respawnCostDiamond = 3; // 原地复活消耗钻石
+}
+
+// 副本波次进度与终局结算推送
+message MapDungeonStatePush {
+  int32 dungeonId = 1;              // 副本配置 ID
+  int32 stage = 2;                  // 阶段（1=准备 2=战斗中 3=胜利结算 4=失败结算）
+  int32 currentWave = 3;            // 当前波次或爬塔层数
+  int32 totalWaves = 4;             // 总波次
+  int32 remainingSec = 5;           // 剩余时间（秒）
+  int32 killedMonsters = 6;         // 已击杀数
+  int32 targetMonsters = 7;         // 目标击杀数
+  int32 starRating = 8;             // 通关星级（1~3）
+  repeated IntPair rewardItems = 9; // 结算奖励（itemId -> count）
+}
+
+//////////下面是一些结构//////////
+
+// 场景内实体的 AOI 可视快照
+message MapEntityBrief {
+  int64 entityId = 1;    // 场景实体 ID
+  int32 entityType = 2;  // 实体类型（MapEntityType）
+  int32 configId = 3;    // 配置 ID（职业/怪物/NPC/道具/召唤物）
+  string name = 4;       // 显示名
+  int32 level = 5;       // 等级
+  Vector3Proto pos = 6;  // 3D 坐标
+  float yaw = 7;         // 朝向
+  int32 hp = 8;          // 当前血量
+  int32 maxHp = 9;       // 最大血量
+  int32 mp = 10;         // 当前蓝量
+  int32 maxMp = 11;      // 最大蓝量
+  int32 shield = 12;     // 当前护盾吸收值
+  int32 moveSpeed = 13;  // 移动速度（厘米/秒）
+  int32 stateFlags = 14; // 控场状态位掩码
+  int64 ownerId = 15;    // 召唤物主人或掉落归属角色 ID
+  int32 sectorId = 16;   // 玩家归属区服 ID
+  int32 titleId = 17;    // 称号外观
+  int32 fashionId = 18;  // 时装外观
+  int32 wingLevel = 19;  // 翅膀外观
+  int32 mountId = 20;    // 骑乘坐骑 ID（0=未骑乘）
+  int32 pkMode = 21;     // PK 模式
+  int32 evilValue = 22;  // 红名值
+  int32 dropCount = 23;  // 掉落物数量
+}
+
+// 地图分线摘要
+message MapLineInfo {
+  int32 lineId = 1;      // 分线号
+  int32 playerCount = 2; // 当前人数
+  int32 maxPlayers = 3;  // 人数上限
+  int32 nodeId = 4;      // 所在节点 ID
+}

@@ -1,0 +1,9 @@
+##var,rankId,name,redisKey,topN,isCross
+##type,int,string,string,int,bool
+##,榜单ID,榜单名称,Redis键模板,展示条数,是否跨服榜
+,1,本服战力榜,mmo:rank:s{sectorId}:power,50,false
+,2,本服等级榜,mmo:rank:s{sectorId}:level,50,false
+,3,本服爬塔榜,mmo:rank:s{sectorId}:tower,50,false
+,4,跨服竞技榜,mmo:rank:cross:arena,50,true
+,5,跨服战力榜,mmo:rank:cross:power,50,true
+,6,本服公会榜,mmo:rank:s{sectorId}:guild,50,false

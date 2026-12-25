@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 进入单人或剧情副本
+message DungeonEnterReq {
+  int32 dungeonId = 1; // 副本配置 ID
+}
+message DungeonEnterResp {
+  ErrorCode code = 1;     // 错误码
+  int32 dungeonId = 2;    // 副本 ID
+  bool crossTransfer = 3; // 是否需要跨服直连
+}
+
+// 离开当前副本返回主城
+message DungeonLeaveReq {}
+message DungeonLeaveResp {
+  ErrorCode code = 1;     // 错误码
+  bool crossTransfer = 2; // 若从跨服副本离开则触发回本服直连
+}
+
+// 无尽爬塔挑战/下层/扫荡
+message TowerActionReq {
+  int32 actionType = 1;  // 操作类型（1=挑战下一层 2=快速扫荡已通层）
+  int32 targetFloor = 2; // 目标层数（0=自动选最高可挑战层）
+}
+message TowerActionResp {
+  ErrorCode code = 1;           // 错误码
+  int32 currentFloor = 2;       // 当前层数
+  int32 maxClearedFloor = 3;    // 最高通关层数
+  repeated IntPair rewards = 4; // 扫荡或首通奖励
+}
+
+// 开始跨服副本或竞技场匹配
+message MatchStartReq {
+  int32 matchMode = 1; // MatchMode（1=跨服副本 2=1v1竞技场 3=3v3竞技场）
+  int32 dungeonId = 2; // 目标副本 ID（竞技场可填 0）
+}
+message MatchStartResp {
+  ErrorCode code = 1;    // 错误码
+  int32 matchMode = 2;   // 匹配模式
+  int32 queuedCount = 3; // 当前队列人数
+}
+
+// 取消跨服匹配
+message MatchCancelReq {}
+message MatchCancelResp {
+  ErrorCode code = 1; // 错误码
+}
+
+// 查询世界 Boss 状态与传送信息
+message WorldBossListReq {}
+message WorldBossListResp {
+  ErrorCode code = 1;                // 错误码
+  repeated WorldBossEntry bosses = 2; // 世界 Boss 状态列表
+}
+
+// 匹配成功推送（随后下发 CrossTransferPush 直连跨服副本）
+message MatchSuccessPush {
+  int32 matchMode = 1;             // 匹配模式
+  int32 targetMapId = 2;           // 目标副本地图 ID
+  int64 mapInstanceId = 3;         // 目标副本实例 ID
+  repeated string memberNames = 4; // 参与成员昵称列表
+}
+
+// 世界 Boss 血量与伤害榜实时推送
+message WorldBossStatusPush {
+  int32 bossId = 1;                       // Boss ID
+  int32 hp = 2;                           // 当前血量
+  int32 maxHp = 3;                        // 最大血量
+  repeated BossDamageRankEntry ranks = 4; // 伤害榜 Top 10
+}
+
+// 竞技场终局结算推送
+message ArenaSettlePush {
+  int32 matchMode = 1;   // 竞技场模式
+  bool victory = 2;      // 是否获胜
+  int32 scoreDelta = 3;  // 积分变动
+  int32 newScore = 4;    // 最新竞技场积分
+  int32 honorReward = 5; // 获得荣誉点
+}
+
+//////////下面是一些结构//////////
+
+// 匹配类型枚举
+enum MatchMode {
+  MatchModeNone = 0;         // 无效
+  MatchModeCrossDungeon = 1; // 跨服组队副本
+  MatchModeArena1v1 = 2;     // 1v1 竞技场
+  MatchModeArena3v3 = 3;     // 3v3 竞技场
+}
+
+// 世界 Boss 状态条目
+message WorldBossEntry {
+  int32 bossId = 1;          // Boss 配置 ID
+  string bossName = 2;       // Boss 名称
+  int32 mapId = 3;           // 所在地图 ID
+  bool isCross = 4;          // 是否跨服世界 Boss
+  bool alive = 5;            // 当前是否存活
+  int32 hpPercent = 6;       // 剩余血量百分比（0~100）
+  int64 nextRespawnAt = 7;   // 下次刷新逻辑时间戳
+  string lastKillerName = 8; // 上次尾刀击杀者
+}
+
+// 世界 Boss 伤害排行项
+message BossDamageRankEntry {
+  int32 rank = 1;      // 排名
+  int64 roleId = 2;    // 角色 ID
+  string roleName = 3; // 角色昵称
+  int64 damage = 4;    // 累计伤害
+}

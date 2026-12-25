@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Docker 构建时将中间产物 obj/bin 隔离到容器目录，避免覆盖 Windows 宿主机 Rider 的 project.assets.json -->
+  <PropertyGroup Condition="'$(DOCKER_BUILD_ARTIFACTS_DIR)' != ''">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(DOCKER_BUILD_ARTIFACTS_DIR)</ArtifactsPath>
+  </PropertyGroup>
+</Project>

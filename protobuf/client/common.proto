@@ -1,0 +1,183 @@
+syntax = "proto3";
+
+package proto;
+
+import "msgId.proto";
+
+// 顶层客户端通信包体
+message ClientMsg {
+  MsgId msgId = 1; // 消息 ID
+  bytes body = 2;  // 业务消息序列化后的二进制内容
+}
+
+// 登录方式
+enum LoginType {
+  LoginUnknown = 0; // 未知登录方式
+  LoginDebug = 1;   // 调试登录
+}
+
+// 登出或互踢原因
+enum LogoutReason {
+  LogoutNormal = 0;         // 正常登出
+  LogoutOtherLogin = 1;     // 其他设备顶号登录
+  LogoutServerShutdown = 2; // 服务器停服维护
+  LogoutHeartbeatTimeout = 3; // 心跳超时断开
+}
+
+// 4 大职业枚举（对标 TeraSrc / work_wushen_client）
+enum ProfessionType {
+  ProfessionNone = 0;     // 未指定
+  ProfessionWarrior = 1;  // 战士（力量 · 近战坦克/狂战）
+  ProfessionMage = 2;     // 法师/祭司（智力 · 元素爆发/圣光辅助）
+  ProfessionAssassin = 3; // 刺客（敏捷 · 隐匿刺杀/背击爆发）
+  ProfessionArcher = 4;   // 弓手（敏捷 · 远程风筝/陷阱召唤）
+}
+
+// 货币类型枚举
+enum CurrencyType {
+  CurrencyNone = 0;         // 无效
+  CurrencyGold = 1;         // 金币
+  CurrencyBindDiamond = 2;  // 绑定钻石
+  CurrencyDiamond = 3;      // 钻石
+  CurrencyHonor = 4;        // 竞技荣誉点
+  CurrencyGuildContrib = 5; // 公会贡献
+  CurrencyTowerPoint = 6;   // 爬塔积分
+}
+
+// 地图实体类型
+enum MapEntityType {
+  EntityUnknown = 0; // 未知
+  EntityPlayer = 1;  // 玩家
+  EntityMonster = 2; // 怪物/Boss
+  EntityNpc = 3;     // NPC
+  EntitySummon = 4;  // 召唤物/出战宠物
+  EntityDrop = 5;    // 地面掉落物
+  EntityZone = 6;    // 持续区域或陷阱
+}
+
+// 3D 空间坐标（单位：米，Y 轴朝上）
+message Vector3Proto {
+  float x = 1; // X 坐标
+  float y = 2; // Y 高度
+  float z = 3; // Z 坐标
+}
+
+// 通用键值整数对
+message IntPair {
+  int32 key = 1;   // 键
+  int64 value = 2; // 值
+}
+
+// 货币项
+message CurrencyEntry {
+  int32 currencyType = 1; // 货币类型（CurrencyType）
+  int64 amount = 2;       // 余额
+}
+
+// 道具实例数据
+message ItemData {
+  int64 uid = 1;        // 道具唯一 UID
+  int32 itemId = 2;     // 配置 ID（ItemConfig）
+  int32 count = 3;      // 堆叠数量
+  bool bound = 4;       // 是否绑定
+  int32 bagSlot = 5;    // 所在背包格位
+  int32 quality = 6;    // 品质
+  int32 score = 7;      // 装备评分（非装备为 0）
+  int32 refineLevel = 8;// 装备精炼等级
+}
+
+// 已穿戴装备槽位数据
+message EquipSlotData {
+  int32 slot = 1;           // 部位槽位（1~10）
+  ItemData equip = 2;       // 已穿戴装备实例（可为空）
+  int32 enhanceLevel = 3;   // 部位强化等级（换装无损继承）
+  repeated int32 gemIds = 4;// 镶嵌宝石配置 ID 列表
+}
+
+// 角色技能摘要
+message SkillSlotEntry {
+  int32 skillId = 1;     // 技能配置 ID
+  int32 level = 2;       // 技能等级
+  int32 shortcutSlot = 3;// 快捷栏槽位（1~6，0=未装配）
+  bool passiveEnabled = 4;// 被动或光环开关状态
+}
+
+// 宠物简要信息
+message PetData {
+  int32 petId = 1;   // 宠物配置 ID
+  int32 level = 2;   // 等级
+  int32 star = 3;    // 星级
+  bool deployed = 4; // 是否出战
+}
+
+// 任务进度信息
+message QuestEntry {
+  int32 questId = 1;  // 任务配置 ID
+  int32 progress = 2; // 当前目标进度
+  int32 state = 3;    // 1=进行中 2=已完成待领奖 3=已领奖
+}
+
+// 角色列表摘要（选角界面）
+message RoleBrief {
+  int64 roleId = 1;      // 角色唯一 ID
+  int32 sectorId = 2;    // 归属区服 ID
+  string name = 3;       // 角色昵称
+  int32 profession = 4;  // 职业（ProfessionType）
+  int32 level = 5;       // 等级
+  int64 combatPower = 6; // 综合战力
+  int32 mapId = 7;       // 当前所在地图 ID
+  int32 fashionId = 8;   // 时装外观 ID
+  int32 wingLevel = 9;   // 翅膀阶数
+  int64 lastLoginAt = 10;// 上次登录时间戳
+}
+
+// 角色完整详细档案（进入游戏后全量同步）
+message RoleDetail {
+  int64 roleId = 1;                    // 角色唯一 ID
+  int32 sectorId = 2;                  // 归属区服 ID
+  string name = 3;                     // 角色昵称
+  int32 profession = 4;                // 职业（ProfessionType）
+  int32 level = 5;                     // 等级
+  int64 exp = 6;                       // 当前经验
+  int64 combatPower = 7;               // 综合战力
+  int32 mapId = 8;                     // 当前地图 ID
+  int32 lineId = 9;                    // 当前分线 ID
+  Vector3Proto pos = 10;               // 当前 3D 坐标
+  float yaw = 11;                      // 当前朝向
+  int32 hp = 12;                       // 当前血量
+  int32 maxHp = 13;                    // 最大血量
+  int32 mp = 14;                       // 当前蓝量
+  int32 maxMp = 15;                    // 最大蓝量
+  int32 pkMode = 16;                   // 当前 PK 模式（0=和平 1=队盟 2=全体）
+  int32 evilValue = 17;                // 红名罪恶值
+  int64 guildId = 18;                  // 所属公会 ID
+  string guildName = 19;               // 所属公会名
+  int64 teamId = 20;                   // 所属队伍 ID
+  int32 mountId = 21;                  // 当前幻化坐骑 ID
+  int32 mountLevel = 22;               // 坐骑阶数
+  bool mounted = 23;                   // 是否骑乘中
+  int32 wingLevel = 24;                // 翅膀阶数
+  int32 artifactId = 25;               // 当前佩戴神器 ID
+  int32 artifactLevel = 26;            // 神器等级
+  int32 fashionId = 27;                // 当前穿戴时装 ID
+  int32 titleId = 28;                  // 当前佩戴称号 ID
+  int32 towerMaxFloor = 29;            // 无尽爬塔最高通关层
+  int32 arenaScore = 30;               // 竞技场积分
+  int32 talentPoints = 31;             // 剩余天赋点
+  int32 signInDays = 32;               // 本月累计签到天数
+  bool todaySigned = 33;               // 今日是否已签到
+  int32 dailyActivity = 34;            // 今日活跃度
+  int32 battlePassLevel = 35;          // 战令等级
+  repeated CurrencyEntry currencies = 36;   // 货币余额
+  repeated ItemData bagItems = 37;          // 背包物品
+  repeated EquipSlotData equipSlots = 38;   // 装备槽位
+  repeated SkillSlotEntry skills = 39;      // 技能列表
+  repeated IntPair talents = 40;            // 天赋加点（talentId -> rank）
+  repeated PetData pets = 41;               // 宠物列表
+  repeated int32 unlockedFashions = 42;     // 已解锁时装 ID
+  repeated int32 unlockedTitles = 43;       // 已解锁称号 ID
+  repeated IntPair achievements = 44;       // 成就状态（achId -> 0未完/1可领/2已领）
+  repeated QuestEntry quests = 45;          // 任务列表
+  repeated IntPair attrs = 46;              // 战斗属性面板快照（NumericType -> Final）
+  repeated string claimedActivities = 47;   // 已领取的活动键值列表（"activityType:targetId"）
+}

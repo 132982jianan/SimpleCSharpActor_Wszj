@@ -1,0 +1,118 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 查询本区公会列表与自身公会详情
+message GuildListReq {
+  string keyword = 1; // 搜索关键字（空返回全部）
+}
+message GuildListResp {
+  ErrorCode code = 1;               // 错误码
+  GuildDetail myGuild = 2;          // 自身公会详情（未加入为空）
+  repeated GuildSummary guilds = 3; // 本区公会列表
+}
+
+// 创建公会
+message GuildCreateReq {
+  string name = 1;   // 公会名称
+  string notice = 2; // 初始公告
+}
+message GuildCreateResp {
+  ErrorCode code = 1;    // 错误码
+  GuildDetail guild = 2; // 新建公会详情
+}
+
+// 申请或加入公会
+message GuildJoinReq {
+  int64 guildId = 1; // 目标公会 ID
+}
+message GuildJoinResp {
+  ErrorCode code = 1;       // 错误码
+  GuildDetail guild = 2;    // 若直接加入返回详情
+  bool pendingApproval = 3; // 是否等待审批
+}
+
+// 退出或解散公会
+message GuildLeaveReq {
+  bool dissolve = 1; // 会长是否解散公会
+}
+message GuildLeaveResp {
+  ErrorCode code = 1; // 错误码
+}
+
+// 公会管理（1=审批通过 2=拒绝申请 3=踢人 4=任命职位 5=修改公告 6=转让会长）
+message GuildManageReq {
+  int32 actionType = 1;   // 操作类型
+  int64 targetRoleId = 2; // 目标角色 ID
+  int32 newPosition = 3;  // 新职位
+  string notice = 4;      // 新公告
+}
+message GuildManageResp {
+  ErrorCode code = 1;    // 错误码
+  GuildDetail guild = 2; // 更新后的公会详情
+}
+
+// 公会每日捐献
+message GuildDonateReq {
+  int32 donateType = 1; // 1=金币捐献 2=钻石捐献
+}
+message GuildDonateResp {
+  ErrorCode code = 1;      // 错误码
+  int32 contribGained = 2; // 获得个人公会贡献
+  int64 guildFund = 3;     // 公会最新资金
+  int32 guildLevel = 4;    // 公会最新等级
+}
+
+// 公会科技升级
+message GuildTechUpgradeReq {
+  int32 techId = 1; // 科技配置 ID
+}
+message GuildTechUpgradeResp {
+  ErrorCode code = 1; // 错误码
+  int32 techId = 2;   // 科技 ID
+  int32 newLevel = 3; // 科技新等级
+}
+
+// 公会信息实时变动推送
+message GuildUpdatePush {
+  GuildDetail guild = 1; // 最新公会详情（退出或解散时为空）
+}
+
+//////////下面是一些结构//////////
+
+// 公会成员信息
+message GuildMemberEntry {
+  int64 roleId = 1;      // 角色 ID
+  string name = 2;       // 角色昵称
+  int32 profession = 3;  // 职业
+  int32 level = 4;       // 等级
+  int64 combatPower = 5; // 战力
+  int32 position = 6;    // 职位（1=成员 2=长老 3=副会长 4=会长）
+  int64 totalDonate = 7; // 累计捐献
+  bool online = 8;       // 是否在线
+}
+
+// 公会摘要信息（列表用）
+message GuildSummary {
+  int64 guildId = 1;     // 公会 ID
+  int32 sectorId = 2;    // 归属区服 ID
+  string name = 3;       // 公会名
+  int32 level = 4;       // 公会等级
+  int32 memberCount = 5; // 当前人数
+  int32 maxMembers = 6;  // 人数上限
+  string leaderName = 7; // 会长名
+  string notice = 8;     // 公会公告
+  int64 totalPower = 9;  // 公会总战力
+}
+
+// 公会完整详情
+message GuildDetail {
+  GuildSummary summary = 1;                // 摘要信息
+  int64 fund = 2;                          // 公会资金
+  repeated GuildMemberEntry members = 3;   // 成员列表
+  repeated IntPair techs = 4;              // 公会科技等级（techId -> level）
+  repeated GuildMemberEntry applicants = 5;// 待审批申请列表
+}

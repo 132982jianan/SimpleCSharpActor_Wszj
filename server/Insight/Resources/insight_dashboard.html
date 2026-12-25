@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SimpleCSharpActor · Insight 分布式 MMO 运维控制台</title>
+  <style>
+    :root {
+      --bg: #0c1220;
+      --panel: #131c31;
+      --panel-alt: #18233c;
+      --border: #27375a;
+      --gold: #f5b942;
+      --accent: #3b82f6;
+      --green: #22c55e;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --text: #e8eefc;
+      --muted: #93a4c7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #182544 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px 28px 40px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .brand h1 { font-size: 22px; color: var(--gold); letter-spacing: 0.5px; }
+    .brand p { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .header-actions { display: flex; gap: 10px; align-items: center; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(59, 130, 246, 0.16); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+    .badge.up { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
+    .badge.down { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+    .badge.cross { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.4); }
+    button {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: filter 0.15s, transform 0.08s;
+    }
+    button:hover { filter: brightness(1.12); }
+    button:active { transform: translateY(1px); }
+    button.gold { background: linear-gradient(135deg, #d9941e, #f5b942); color: #111827; }
+    button.green { background: #16a34a; }
+    button.danger { background: #dc2626; }
+    button.secondary { background: #263452; color: var(--text); border: 1px solid var(--border); }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .value { font-size: 26px; font-weight: 700; margin-top: 6px; color: var(--text); }
+    .kpi .sub { font-size: 12px; color: var(--gold); margin-top: 4px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px 20px; margin-bottom: 18px;
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; flex-wrap: wrap; gap: 10px;
+    }
+    .card-header h2 { font-size: 16px; color: var(--gold); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(39, 55, 90, 0.65); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; background: rgba(12, 18, 32, 0.5); }
+    tr:hover td { background: rgba(59, 130, 246, 0.06); }
+    .mono { font-family: Consolas, "JetBrains Mono", monospace; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+    input, select, textarea {
+      background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+    .grow { flex: 1; min-width: 140px; }
+    .log-box {
+      background: #090e1a; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-family: Consolas, monospace; font-size: 12px;
+      color: #cbd5e1; max-height: 180px; overflow-y: auto; white-space: pre-wrap;
+    }
+    .toast {
+      position: fixed; top: 18px; right: 24px; z-index: 999;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      background: #1e293b; border: 1px solid var(--gold); color: var(--text);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); display: none;
+    }
+    .mem-bar {
+      width: 90px; height: 6px; background: #1e293b; border-radius: 999px;
+      overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px;
+    }
+    .mem-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #22c55e); }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <header>
+    <div class="brand">
+      <h1>SimpleCSharpActor · Insight 分布式 MMO 运维控制台</h1>
+      <p>单库多区服 · .NET 8 Actor 集群巡检 · Luban 全服热更 · 分布式逻辑时钟 · 实时运营工具</p>
+    </div>
+    <div class="header-actions">
+      <span id="autoRefreshTag" class="badge up">每 5 秒自动巡检</span>
+      <button class="secondary" onclick="refreshAll()">立即刷新</button>
+      <button class="gold" onclick="reloadLuban()">全集群 Luban 热重载</button>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="label">在线集群节点</div>
+      <div class="value" id="kpiNodes">-</div>
+      <div class="sub" id="kpiNodesSub">巡检中...</div>
+    </div>
+    <div class="kpi">
+      <div class="label">全服在线玩家</div>
+      <div class="value" id="kpiPlayers">0</div>
+      <div class="sub" id="kpiMapsSub">活跃 3D 地图实例: 0</div>
+    </div>
+    <div class="kpi">
+      <div class="label">分布式逻辑时钟</div>
+      <div class="value mono" style="font-size:20px" id="kpiGameTime">-</div>
+      <div class="sub" id="kpiTimeSub">偏移: 0ms</div>
+    </div>
+    <div class="kpi">
+      <div class="label">入口服 & 注册中心</div>
+      <div class="value" style="font-size:15px;margin-top:10px">
+        <a href="http://127.0.0.1:20000/servers" target="_blank" style="color:#93c5fd;text-decoration:none">Portal /servers</a>
+        &nbsp;|&nbsp;
+        <a href="http://127.0.0.1:30848" target="_blank" style="color:#f5b942;text-decoration:none">rnacos</a>
+      </div>
+      <div class="sub">API: /api/nodes · /api/game-time</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2>集群节点实时巡检表（DaemonRpcService/GetNodeStatus）</h2>
+      <span style="font-size:12px;color:var(--muted)" id="lastRefreshText">上次刷新: -</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>节点名</th>
+            <th>类型 / 模式</th>
+            <th>内部 gRPC</th>
+            <th>对外端口</th>
+            <th>在线人数</th>
+            <th>活跃地图</th>
+            <th>内存占用</th>
+            <th>CPU</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody id="nodesTableBody">
+          <tr><td colspan="9" style="text-align:center;color:var(--muted)">正在加载集群节点...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section class="card">
+      <div class="card-header">
+        <h2>分布式逻辑时钟控制（GameClock）</h2>
+        <span class="badge" id="dayKeyBadge">DayKey: -</span>
+      </div>
+      <div class="form-row">
+        <button class="secondary" onclick="adjustTime('ADD_HOURS', { deltaHours: 1 })">+1 小时</button>
+        <button class="secondary" onclick="adjustTime('ADD_HOURS', { deltaHours: 24 })">+24 小时</button>
+        <button class="secondary" onclick="adjustTime('NEXT_DAY', {})">跳至次日</button>
+        <button class="secondary" onclick="adjustTime('NEXT_WEEK', {})">跳至下周</button>
+        <button class="danger" onclick="resetTime()">一键归零重置</button>
+      </div>
+      <div class="form-row">
+        <input id="customTimeInput" type="datetime-local" class="grow" />
+        <button onclick="setCustomTime()">设定指定时间</button>
+      </div>
+      <div class="log-box" id="opsOutput">操作反馈日志将显示在这里...</div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>全服运营工具（跑马灯 & 运维邮件）</h2>
+      </div>
+      <div class="form-row">
+        <input id="marqueeContent" class="grow" placeholder="输入全服跑马灯公告内容..." value="【系统公告】欢迎体验武神纪元 3D Action MMORPG！" />
+        <select id="marqueePriority">
+          <option value="1">普通</option>
+          <option value="2" selected>重要</option>
+          <option value="3">置顶紧急</option>
+        </select>
+        <button class="gold" onclick="sendMarquee()">发送跑马灯</button>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0" />
+      <div class="form-row">
+        <input id="mailSectorId" type="number" style="width:92px" placeholder="区服(0全)" value="0" />
+        <input id="mailRoleId" type="number" style="width:140px" placeholder="RoleId(0全服)" value="0" />
+        <input id="mailTitle" class="grow" placeholder="邮件标题" value="运维补偿福利" />
+      </div>
+      <div class="form-row">
+        <input id="mailContent" class="grow" placeholder="邮件正文" value="感谢参与测试，请查收钻石与强化石附件！" />
+      </div>
+      <div class="form-row">
+        <input id="mailAttachments" class="grow mono" placeholder="附件格式: itemId:count,itemId:count (如 3001:5,-3:500)" value="3001:5,-3:500" />
+        <button class="green" onclick="sendOpsMail()">发送运维邮件</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function showToast(msg, isError) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.borderColor = isError ? '#ef4444' : '#f5b942';
+      el.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+
+    function appendLog(title, payload) {
+      const box = document.getElementById('opsOutput');
+      const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      const text = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+      box.textContent = `[${ts}] ${title}\n${text}\n\n` + box.textContent;
+    }
+
+    function fmtTime(ms) {
+      if (!ms) return '-';
+      const d = new Date(ms);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    async function loadNodes() {
+      const res = await fetch('/api/nodes');
+      const nodes = await res.json();
+      const tbody = document.getElementById('nodesTableBody');
+      if (!Array.isArray(nodes) || nodes.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted)">暂未发现已注册节点</td></tr>';
+        return;
+      }
+
+      let upCount = 0, totalPlayers = 0, totalMaps = 0;
+      const rows = nodes.map(n => {
+        if (n.reachable) upCount++;
+        totalPlayers += Number(n.onlinePlayers || 0);
+        totalMaps += Number(n.activeMaps || 0);
+        const pct = n.maxMemoryMb > 0 ? Math.min(100, Math.round((n.usedMemoryMb / n.maxMemoryMb) * 100)) : 0;
+        const pub = n.publicPort > 0 ? `${n.publicIp}:${n.publicPort}` : '-';
+        const typeBadge = n.serverType === 'cross'
+          ? `<span class="badge cross">${n.nodeKind} / cross</span>`
+          : `<span class="badge">${n.nodeKind} / ${n.serverType}</span>`;
+        const statusBadge = n.reachable
+          ? '<span class="badge up">UP</span>'
+          : `<span class="badge down" title="${n.error || ''}">DOWN</span>`;
+        return `<tr>
+          <td class="mono" style="font-weight:700;color:#fff">${n.processName}</td>
+          <td>${typeBadge}</td>
+          <td class="mono">${n.privateIp}:${n.privateRpcPort}</td>
+          <td class="mono">${pub}</td>
+          <td>${n.onlinePlayers}</td>
+          <td>${n.activeMaps}</td>
+          <td><span class="mem-bar"><span class="mem-fill" style="width:${pct}%"></span></span><span class="mono">${n.usedMemoryMb}/${n.maxMemoryMb} MB</span></td>
+          <td>${n.availableProcessors}C</td>
+          <td>${statusBadge}</td>
+        </tr>`;
+      });
+      tbody.innerHTML = rows.join('');
+
+      document.getElementById('kpiNodes').textContent = `${upCount} / ${nodes.length}`;
+      document.getElementById('kpiNodesSub').textContent = upCount === nodes.length ? '全集群健康在线' : '存在不可达节点';
+      document.getElementById('kpiPlayers').textContent = String(totalPlayers);
+      document.getElementById('kpiMapsSub').textContent = `活跃 3D 地图实例: ${totalMaps}`;
+      document.getElementById('lastRefreshText').textContent = '上次刷新: ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    }
+
+    async function loadGameTime() {
+      const res = await fetch('/api/game-time');
+      const data = await res.json();
+      document.getElementById('kpiGameTime').textContent = fmtTime(data.gameTimeMillis);
+      const offsetHours = (Number(data.offsetMillis || 0) / 3600000).toFixed(2);
+      document.getElementById('kpiTimeSub').textContent = `偏移: ${data.offsetMillis}ms (${offsetHours}h) · ${data.timezone}`;
+      document.getElementById('dayKeyBadge').textContent = `DayKey: ${data.dayKey}`;
+    }
+
+    async function refreshAll() {
+      try {
+        await Promise.all([loadNodes(), loadGameTime()]);
+      } catch (err) {
+        showToast('巡检失败: ' + err.message, true);
+      }
+    }
+
+    async function reloadLuban() {
+      try {
+        const res = await fetch('/api/config/reload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json();
+        const okCount = Array.isArray(data) ? data.filter(x => x.ok).length : 0;
+        showToast(`Luban 热重载完成: ${okCount}/${data.length} 节点成功`);
+        appendLog('POST /api/config/reload', data);
+      } catch (err) {
+        showToast('热重载失败: ' + err.message, true);
+      }
+    }
+
+    async function adjustTime(operation, extra) {
+      try {
+        const body = Object.assign({ operation }, extra || {});
+        const res = await fetch('/api/game-time/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json();
+        showToast(`逻辑时钟调整完成 (${operation})`);
+        appendLog(`POST /api/game-time/update (${operation})`, data);
+        await loadGameTime();
+      } catch (err) {
+        showToast('调时失败: ' + err.message, true);
+      }
+    }
+
+    async function setCustomTime() {
+      const val = document.getElementById('customTimeInput').value;
+      if (!val) { showToast('请先选择目标日期时间', true); return; }
+      const targetMillis = new Date(val).getTime();
+      await adjustTime('SET', { targetTimeMillis: targetMillis });
+    }
+
+    async function resetTime() {
+      try {
+        const res = await fetch('/api/game-time/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json();
+        showToast('逻辑时钟已重置归零');
+        appendLog('POST /api/game-time/reset', data);
+        await loadGameTime();
+      } catch (err) {
+        showToast('重置失败: ' + err.message, true);
+      }
+    }
+
+    async function sendMarquee() {
+      const content = document.getElementById('marqueeContent').value.trim();
+      const priority = Number(document.getElementById('marqueePriority').value || 1);
+      if (!content) { showToast('请输入公告内容', true); return; }
+      try {
+        const res = await fetch('/api/ops/marquee', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content, priority })
+        });
+        const data = await res.json();
+        showToast('全服跑马灯已发送');
+        appendLog('POST /api/ops/marquee', data);
+      } catch (err) {
+        showToast('发送失败: ' + err.message, true);
+      }
+    }
+
+    async function sendOpsMail() {
+      const payload = {
+        sectorId: Number(document.getElementById('mailSectorId').value || 0),
+        targetRoleId: Number(document.getElementById('mailRoleId').value || 0),
+        title: document.getElementById('mailTitle').value.trim(),
+        content: document.getElementById('mailContent').value.trim(),
+        attachmentsSpec: document.getElementById('mailAttachments').value.trim()
+      };
+      if (!payload.title) { showToast('请输入邮件标题', true); return; }
+      try {
+        const res = await fetch('/api/ops/mail', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        showToast('运维邮件已发送');
+        appendLog('POST /api/ops/mail', data);
+      } catch (err) {
+        showToast('发送邮件失败: ' + err.message, true);
+      }
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 5000);
+  </script>
+</body>
+</html>

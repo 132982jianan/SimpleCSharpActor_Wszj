@@ -1,0 +1,168 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 释放主动或连招技能
+message MapUseSkillReq {
+  int32 skillId = 1;        // 槽位基础技能 ID
+  int64 targetEntityId = 2; // 锁定目标实体 ID（0=无锁定）
+  Vector3Proto castPos = 3; // 地面目标落点坐标
+  float castYaw = 4;        // 施法方向朝向
+}
+message MapUseSkillResp {
+  ErrorCode code = 1;            // 错误码
+  int32 skillId = 2;             // 实际释放的技能 ID（连招子段会映射）
+  int64 readyAtMillis = 3;       // 冷却就绪时间
+  int32 comboNextSkillId = 4;    // 下一段连招技能 ID（0=无）
+  int64 comboExpireAtMillis = 5; // 连招窗口截止时间
+}
+
+// 动作翻滚闪避（消耗耐力，提供短暂无敌帧与位移）
+message MapDodgeRollReq {
+  float yaw = 1; // 翻滚方向朝向
+}
+message MapDodgeRollResp {
+  ErrorCode code = 1;      // 错误码
+  Vector3Proto endPos = 2; // 翻滚落点
+  int64 readyAtMillis = 3; // 闪避冷却完成时间
+  int32 remainStamina = 4; // 剩余耐力
+}
+
+// 主动中断引导或前摇施法
+message MapInterruptSkillReq {}
+message MapInterruptSkillResp {
+  ErrorCode code = 1; // 错误码
+}
+
+// 技能升级
+message SkillUpgradeReq {
+  int32 skillId = 1; // 技能配置 ID
+}
+message SkillUpgradeResp {
+  ErrorCode code = 1; // 错误码
+  int32 skillId = 2;  // 技能配置 ID
+  int32 newLevel = 3; // 新等级
+}
+
+// 装配快捷技能栏
+message SkillEquipSlotReq {
+  int32 skillId = 1;      // 技能 ID
+  int32 shortcutSlot = 2; // 快捷槽位（1~6，0=卸下）
+}
+message SkillEquipSlotResp {
+  ErrorCode code = 1;                 // 错误码
+  repeated SkillSlotEntry skills = 2; // 更新后的技能槽位快照
+}
+
+// 开关被动或光环技能
+message SkillTogglePassiveReq {
+  int32 skillId = 1; // 技能 ID
+  bool enabled = 2;  // 开启或关闭
+}
+message SkillTogglePassiveResp {
+  ErrorCode code = 1; // 错误码
+  int32 skillId = 2;  // 技能 ID
+  bool enabled = 3;   // 最新开关状态
+}
+
+// 职业天赋加点
+message TalentAllocateReq {
+  int32 talentId = 1; // 天赋配置 ID
+}
+message TalentAllocateResp {
+  ErrorCode code = 1;     // 错误码
+  int32 talentId = 2;     // 天赋 ID
+  int32 newRank = 3;      // 新等级
+  int32 remainPoints = 4; // 剩余天赋点
+}
+
+// 职业天赋洗点
+message TalentResetReq {}
+message TalentResetResp {
+  ErrorCode code = 1;     // 错误码
+  int32 remainPoints = 2; // 重置后的总可用天赋点
+}
+
+// 技能施法与命中广播推送
+message MapSkillCastPush {
+  int64 casterEntityId = 1;        // 施法者实体 ID
+  int32 skillId = 2;               // 技能 ID
+  string fxType = 3;               // 前端特效类型
+  int64 targetEntityId = 4;        // 锁定目标
+  Vector3Proto castPos = 5;        // 落点坐标
+  float castYaw = 6;               // 施法朝向
+  int32 actionTimeMs = 7;          // 前摇时长
+  repeated SkillHitEntry hits = 8; // 即时结算命中记录
+}
+
+// 弹道/持续区域/陷阱/链式弹射/位移表现推送
+message MapSkillEffectPush {
+  int64 casterEntityId = 1;        // 来源实体 ID
+  int32 skillId = 2;               // 技能 ID
+  string effectKind = 3;           // projectile / zone / trap / chain / channel_tick / channel_end / dash
+  Vector3Proto startPos = 4;       // 起点坐标
+  Vector3Proto endPos = 5;         // 终点或区域中心坐标
+  float radius = 6;                // 影响半径
+  int32 durationMs = 7;            // 持续或飞行时长
+  repeated int64 chainTargets = 8; // 弹射目标顺序
+  repeated SkillHitEntry hits = 9; // 本跳结算命中记录
+}
+
+// 实体 Buff 增删叠层同步推送
+message MapBuffChangePush {
+  int64 entityId = 1;               // 目标实体 ID
+  repeated BuffViewEntry added = 2; // 新增或层数刷新的 Buff
+  repeated int64 removedIds = 3;    // 移除的 Buff 实例 ID
+}
+
+// 实体护盾/状态位/移速与分层战斗面板推送
+message MapNumericSyncPush {
+  int64 entityId = 1;         // 实体 ID
+  int32 shield = 2;           // 当前护盾值
+  int32 stateFlags = 3;       // 控制状态位掩码
+  int32 moveSpeed = 4;        // 当前移速（厘米/秒）
+  repeated IntPair attrs = 5; // 仅发给自身的完整分层战斗属性
+}
+
+// 自身技能冷却与充能状态推送
+message MapSkillStatePush {
+  repeated SkillCooldownEntry states = 1; // 技能状态列表
+}
+
+//////////下面是一些结构//////////
+
+// 单次伤害或治疗命中记录
+message SkillHitEntry {
+  int64 targetEntityId = 1; // 受击目标实体 ID
+  int32 damage = 2;         // 实际扣血伤害
+  int32 heal = 3;           // 实际治疗量
+  int32 shieldAbsorbed = 4; // 护盾吸收值
+  bool crit = 5;            // 是否暴击
+  bool dodge = 6;           // 是否闪避
+  bool immune = 7;          // 是否无敌/霸体免疫
+  bool backAttack = 8;      // 是否背击增伤
+  bool killed = 9;          // 是否击杀目标
+  int32 remainHp = 10;      // 受击后剩余血量
+  int32 remainShield = 11;  // 受击后剩余护盾
+}
+
+// 实体 Buff 简要信息
+message BuffViewEntry {
+  int64 instanceId = 1;     // Buff 实例 ID
+  int32 buffConfigId = 2;   // Buff 配置 ID
+  int32 layer = 3;          // 当前叠加层数
+  int64 expireAtMillis = 4; // 到期逻辑时间戳（0=永久）
+  int64 casterEntityId = 5; // 来源实体 ID
+}
+
+// 技能冷却与充能状态
+message SkillCooldownEntry {
+  int32 skillId = 1;            // 技能配置 ID
+  int64 readyAtMillis = 2;      // 冷却就绪时间戳
+  int32 charges = 3;            // 当前可用充能层数
+  int32 maxCharges = 4;         // 最大充能层数
+  int64 nextChargeAtMillis = 5; // 下一层充能恢复时间戳
+}

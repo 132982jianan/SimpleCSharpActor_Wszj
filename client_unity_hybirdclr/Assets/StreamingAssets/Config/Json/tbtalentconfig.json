@@ -1,0 +1,146 @@
+[
+  {
+    "id": 101,
+    "profession": 1,
+    "branch": 1,
+    "name": "钢铁壁垒",
+    "maxRank": 5,
+    "attrKey": "ARMOR_P",
+    "valuePerRank": 25
+  },
+  {
+    "id": 102,
+    "profession": 1,
+    "branch": 1,
+    "name": "生命强化",
+    "maxRank": 5,
+    "attrKey": "HP_MAX",
+    "valuePerRank": 220
+  },
+  {
+    "id": 103,
+    "profession": 1,
+    "branch": 2,
+    "name": "狂战血脉",
+    "maxRank": 5,
+    "attrKey": "ATTACK",
+    "valuePerRank": 28
+  },
+  {
+    "id": 104,
+    "profession": 1,
+    "branch": 2,
+    "name": "嗜血渴望",
+    "maxRank": 5,
+    "attrKey": "LIFESTEAL_PCT",
+    "valuePerRank": 30
+  },
+  {
+    "id": 201,
+    "profession": 2,
+    "branch": 1,
+    "name": "奥术精通",
+    "maxRank": 5,
+    "attrKey": "MAGIC_ATTACK",
+    "valuePerRank": 32
+  },
+  {
+    "id": 202,
+    "profession": 2,
+    "branch": 1,
+    "name": "元素暴虐",
+    "maxRank": 5,
+    "attrKey": "CRIT_RATE",
+    "valuePerRank": 30
+  },
+  {
+    "id": 203,
+    "profession": 2,
+    "branch": 2,
+    "name": "圣光恩赐",
+    "maxRank": 5,
+    "attrKey": "HEAL_INC_PCT",
+    "valuePerRank": 60
+  },
+  {
+    "id": 204,
+    "profession": 2,
+    "branch": 2,
+    "name": "秘法护盾",
+    "maxRank": 5,
+    "attrKey": "MP_MAX",
+    "valuePerRank": 180
+  },
+  {
+    "id": 301,
+    "profession": 3,
+    "branch": 1,
+    "name": "背刺专精",
+    "maxRank": 5,
+    "attrKey": "CRIT_DAMAGE",
+    "valuePerRank": 80
+  },
+  {
+    "id": 302,
+    "profession": 3,
+    "branch": 1,
+    "name": "影舞步法",
+    "maxRank": 5,
+    "attrKey": "MOVE_SPEED",
+    "valuePerRank": 25
+  },
+  {
+    "id": 303,
+    "profession": 3,
+    "branch": 2,
+    "name": "致命淬毒",
+    "maxRank": 5,
+    "attrKey": "ATTACK",
+    "valuePerRank": 30
+  },
+  {
+    "id": 304,
+    "profession": 3,
+    "branch": 2,
+    "name": "灵巧闪避",
+    "maxRank": 5,
+    "attrKey": "DODGE_RATE",
+    "valuePerRank": 25
+  },
+  {
+    "id": 401,
+    "profession": 4,
+    "branch": 1,
+    "name": "精准射击",
+    "maxRank": 5,
+    "attrKey": "ATTACK",
+    "valuePerRank": 30
+  },
+  {
+    "id": 402,
+    "profession": 4,
+    "branch": 1,
+    "name": "穿甲箭术",
+    "maxRank": 5,
+    "attrKey": "ARMOR_PEN_PCT",
+    "valuePerRank": 40
+  },
+  {
+    "id": 403,
+    "profession": 4,
+    "branch": 2,
+    "name": "迅捷猎手",
+    "maxRank": 5,
+    "attrKey": "CDR_PCT",
+    "valuePerRank": 35
+  },
+  {
+    "id": 404,
+    "profession": 4,
+    "branch": 2,
+    "name": "自然庇佑",
+    "maxRank": 5,
+    "attrKey": "HP_MAX",
+    "valuePerRank": 180
+  }
+]

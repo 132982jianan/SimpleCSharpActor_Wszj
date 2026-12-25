@@ -1,0 +1,16 @@
+{
+    "name": "SimpleRustActor.AOT",
+    "rootNamespace": "SimpleRustActor.AOT",
+    "references": [
+        "HybridCLR.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

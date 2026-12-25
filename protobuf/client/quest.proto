@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package proto;
+
+import "common.proto";
+import "error.proto";
+
+// 接取任务
+message QuestAcceptReq {
+  int32 questId = 1; // 任务配置 ID
+}
+message QuestAcceptResp {
+  ErrorCode code = 1;   // 错误码
+  QuestEntry quest = 2; // 已接取任务状态
+}
+
+// NPC 对话或采集任务推进
+message QuestTalkNpcReq {
+  int32 npcId = 1;   // NPC 或采集物配置 ID
+  int32 questId = 2; // 关联任务 ID（0 表示自动匹配当前进行中任务）
+}
+message QuestTalkNpcResp {
+  ErrorCode code = 1;              // 错误码
+  repeated QuestEntry updated = 2; // 推进后的任务状态
+}
+
+// 领取已完成任务奖励
+message QuestClaimReq {
+  int32 questId = 1; // 任务配置 ID
+}
+message QuestClaimResp {
+  ErrorCode code = 1;           // 错误码
+  int32 questId = 2;            // 已领奖任务 ID
+  repeated IntPair rewards = 3; // 奖励明细
+  int32 nextQuestId = 4;        // 自动接取的后续主线任务 ID（0=无）
+}
+
+// 任务进度变化推送
+message QuestUpdatePush {
+  repeated QuestEntry quests = 1; // 发生变动的任务列表
+}

@@ -1,0 +1,239 @@
+syntax = "proto3";
+
+package proto;
+
+// 客户端与服务端通信消息 ID（本文件仅包含 enum MsgId；Req 为奇数，Resp 和 Push 为偶数）
+enum MsgId {
+  MsgNone = 0; // 无效消息占位
+
+  // ==================== 100~199 登录、多角色、直连切服与系统同步 ====================
+  MsgHeartBeatReq = 101;          // 心跳保活与逻辑时钟校时请求
+  MsgHeartBeatResp = 102;         // 心跳响应
+  MsgAccountLoginReq = 103;       // 账号登录请求
+  MsgAccountLoginResp = 104;      // 账号登录响应
+  MsgRoleListReq = 105;           // 查询当前区服角色列表请求
+  MsgRoleListResp = 106;          // 查询当前区服角色列表响应
+  MsgRoleCreateReq = 107;         // 创建职业角色请求
+  MsgRoleCreateResp = 108;        // 创建职业角色响应
+  MsgRoleDeleteReq = 109;         // 删除角色请求
+  MsgRoleDeleteResp = 110;        // 删除角色响应
+  MsgRoleRandomNameReq = 111;     // 获取随机昵称请求
+  MsgRoleRandomNameResp = 112;    // 获取随机昵称响应
+  MsgPlayerLoginReq = 113;        // 选定角色进入游戏请求
+  MsgPlayerLoginResp = 114;       // 选定角色进入游戏响应
+  MsgTransferLoginReq = 115;      // 跨服直连免选角令牌登录请求
+  MsgTransferLoginResp = 116;     // 跨服直连免选角令牌登录响应
+  MsgReturnToSelectRoleReq = 117; // 退回选角界面请求
+  MsgReturnToSelectRoleResp = 118;// 退回选角界面响应
+
+  MsgAccountFailPush = 150;       // 账号登录失败推送
+  MsgAccountLogoutPush = 152;     // 账号登出或互踢推送
+  MsgPlayerLoginFinishPush = 154; // 角色登录完成推送
+  MsgPlayerInfoPush = 156;        // 角色档案与战力同步推送
+  MsgGameTimeSyncPush = 158;      // 分布式逻辑时钟同步推送
+  MsgPlayerDayChangedPush = 160;  // 角色业务跨日推送
+  MsgCrossTransferPush = 162;     // 服务端指令断开当前连接并直连目标服推送
+  MsgRedPointSyncPush = 164;      // 模块红点状态同步推送
+
+  // ==================== 200~299 3D 场景地图、AOI、分线、传送、拾取与复活 ====================
+  MsgMapEnterReq = 201;           // 客户端场景加载完成请求进图
+  MsgMapEnterResp = 202;          // 进入地图首帧 AOI 快照响应
+  MsgMapMoveReq = 203;            // 3D 移动与朝向同步请求
+  MsgMapMoveResp = 204;           // 3D 移动响应
+  MsgMapChangeMapReq = 205;       // 传送阵或 NPC 切换地图请求
+  MsgMapChangeMapResp = 206;      // 切换地图响应
+  MsgMapLineListReq = 207;        // 查询当前地图分线列表请求
+  MsgMapLineListResp = 208;       // 查询当前地图分线列表响应
+  MsgMapSwitchLineReq = 209;      // 切换当前地图分线请求
+  MsgMapSwitchLineResp = 210;     // 切换当前地图分线响应
+  MsgMapPickItemReq = 211;        // 拾取地面掉落物请求
+  MsgMapPickItemResp = 212;       // 拾取地面掉落物响应
+  MsgMapRespawnReq = 213;         // 角色死亡复活请求
+  MsgMapRespawnResp = 214;        // 角色死亡复活响应
+  MsgMapSetPkModeReq = 215;       // 切换野外 PK 模式请求
+  MsgMapSetPkModeResp = 216;      // 切换野外 PK 模式响应
+  MsgMapInspectPlayerReq = 217;   // 查看场景内目标玩家详情请求
+  MsgMapInspectPlayerResp = 218;  // 查看场景内目标玩家详情响应
+
+  MsgMapEntityEnterPush = 250;    // 九宫格 AOI 实体进入视野推送
+  MsgMapEntityLeavePush = 252;    // 九宫格 AOI 实体离开视野推送
+  MsgMapMovePush = 254;           // 实体移动同步推送
+  MsgMapCorrectPosPush = 256;     // 服务端权威位置纠偏推送
+  MsgMapEntityStatPush = 258;     // 实体血蓝外观状态变化推送
+  MsgMapSwitchPush = 260;         // 同进程切换地图推送
+  MsgMapPlayerDeadPush = 262;     // 玩家阵亡推送
+  MsgMapDungeonStatePush = 264;   // 副本波次进度与结算状态推送
+
+  // ==================== 300~399 四层战斗引擎、动作技能、闪避、Buff 与天赋 ====================
+  MsgMapUseSkillReq = 301;        // 释放主动/连招技能请求
+  MsgMapUseSkillResp = 302;       // 释放技能响应
+  MsgMapDodgeRollReq = 303;       // 动作翻滚闪避（带无敌帧）请求
+  MsgMapDodgeRollResp = 304;      // 动作翻滚闪避响应
+  MsgMapInterruptSkillReq = 305;  // 主动取消前摇/引导技能请求
+  MsgMapInterruptSkillResp = 306; // 取消前摇/引导技能响应
+  MsgSkillUpgradeReq = 307;       // 技能升级请求
+  MsgSkillUpgradeResp = 308;      // 技能升级响应
+  MsgSkillEquipSlotReq = 309;     // 快捷技能栏装配保存请求
+  MsgSkillEquipSlotResp = 310;    // 快捷技能栏装配保存响应
+  MsgSkillTogglePassiveReq = 311; // 开关被动或光环技能请求
+  MsgSkillTogglePassiveResp = 312;// 开关被动或光环技能响应
+  MsgTalentAllocateReq = 313;     // 职业天赋加点请求
+  MsgTalentAllocateResp = 314;    // 职业天赋加点响应
+  MsgTalentResetReq = 315;        // 职业天赋洗点请求
+  MsgTalentResetResp = 316;       // 职业天赋洗点响应
+
+  MsgMapSkillCastPush = 350;      // 技能施法与即时伤害结算广播推送
+  MsgMapSkillEffectPush = 352;    // 弹道/引导/区域/陷阱/弹射/位移表现推送
+  MsgMapBuffChangePush = 354;     // 实体 Buff 增删叠层同步推送
+  MsgMapNumericSyncPush = 356;    // 实体护盾/状态位/移速与分层战斗面板推送
+  MsgMapSkillStatePush = 358;     // 自身技能冷却与充能状态推送
+
+  // ==================== 400~499 背包、道具与装备养成 ====================
+  MsgBagSortReq = 401;            // 背包整理合并请求
+  MsgBagSortResp = 402;           // 背包整理合并响应
+  MsgBagUseItemReq = 403;         // 使用消耗品或宝箱请求
+  MsgBagUseItemResp = 404;        // 使用消耗品或宝箱响应
+  MsgBagDropItemReq = 405;        // 丢弃道具至地面请求
+  MsgBagDropItemResp = 406;       // 丢弃道具至地面响应
+  MsgBagDeleteItemReq = 407;      // 销毁背包道具请求
+  MsgBagDeleteItemResp = 408;     // 销毁背包道具响应
+  MsgEquipWearReq = 409;          // 穿戴或卸下装备请求
+  MsgEquipWearResp = 410;         // 穿戴或卸下装备响应
+  MsgEquipEnhanceReq = 411;       // 装备部位强化请求
+  MsgEquipEnhanceResp = 412;      // 装备部位强化响应
+  MsgEquipRefineReq = 413;        // 装备精炼升阶请求
+  MsgEquipRefineResp = 414;       // 装备精炼升阶响应
+  MsgEquipGemInlayReq = 415;      // 装备宝石镶嵌或拆卸请求
+  MsgEquipGemInlayResp = 416;     // 装备宝石镶嵌或拆卸响应
+  MsgEquipDecomposeReq = 417;     // 装备分解回收请求
+  MsgEquipDecomposeResp = 418;    // 装备分解回收响应
+
+  MsgBagUpdatePush = 450;         // 背包与装备变化增量推送
+  MsgCurrencyUpdatePush = 452;    // 角色多货币变化推送
+
+  // ==================== 500~599 宠物、坐骑、翅膀、神器、时装、称号与成就 ====================
+  MsgPetActionReq = 501;          // 宠物激活/出战/休息/升级/升星请求
+  MsgPetActionResp = 502;         // 宠物操作响应
+  MsgMountActionReq = 503;        // 坐骑上马/下马/进阶/幻化请求
+  MsgMountActionResp = 504;       // 坐骑操作响应
+  MsgWingUpgradeReq = 505;        // 翅膀进阶升星请求
+  MsgWingUpgradeResp = 506;       // 翅膀进阶升星响应
+  MsgArtifactActionReq = 507;     // 神器解锁/升级/佩戴请求
+  MsgArtifactActionResp = 508;    // 神器操作响应
+  MsgFashionEquipReq = 509;       // 时装解锁/穿戴幻化请求
+  MsgFashionEquipResp = 510;      // 时装操作响应
+  MsgTitleEquipReq = 511;         // 称号佩戴或隐藏请求
+  MsgTitleEquipResp = 512;        // 称号佩戴或隐藏响应
+  MsgAchievementClaimReq = 513;   // 成就奖励领取请求
+  MsgAchievementClaimResp = 514;  // 成就奖励领取响应
+
+  // ==================== 600~699 任务体系 ====================
+  MsgQuestAcceptReq = 601;        // 接取任务请求
+  MsgQuestAcceptResp = 602;       // 接取任务响应
+  MsgQuestTalkNpcReq = 603;       // NPC 对话或采集任务推进请求
+  MsgQuestTalkNpcResp = 604;      // NPC 对话或采集任务推进响应
+  MsgQuestClaimReq = 605;         // 领取已完成任务奖励请求
+  MsgQuestClaimResp = 606;        // 领取已完成任务奖励响应
+
+  MsgQuestUpdatePush = 650;       // 任务进度变动推送
+
+  // ==================== 700~799 副本、无尽爬塔、跨服匹配与世界 Boss ====================
+  MsgDungeonEnterReq = 701;       // 进入单人或剧情副本请求
+  MsgDungeonEnterResp = 702;      // 进入副本响应
+  MsgDungeonLeaveReq = 703;       // 离开当前副本返回主城请求
+  MsgDungeonLeaveResp = 704;      // 离开当前副本响应
+  MsgTowerActionReq = 705;        // 无尽爬塔挑战/下层/扫荡请求
+  MsgTowerActionResp = 706;       // 无尽爬塔操作响应
+  MsgMatchStartReq = 707;         // 开始跨服副本或 1v1/3v3 竞技场匹配请求
+  MsgMatchStartResp = 708;        // 开始跨服匹配响应
+  MsgMatchCancelReq = 709;        // 取消跨服匹配请求
+  MsgMatchCancelResp = 710;       // 取消跨服匹配响应
+  MsgWorldBossListReq = 711;      // 查询世界 Boss 状态与传送信息请求
+  MsgWorldBossListResp = 712;     // 查询世界 Boss 列表响应
+
+  MsgMatchSuccessPush = 750;      // 跨服副本或竞技场匹配成功推送
+  MsgWorldBossStatusPush = 752;   // 世界 Boss 血量与伤害榜推送
+  MsgArenaSettlePush = 754;       // 竞技场结算战报推送
+
+  // ==================== 800~899 公会（Center.GuildActor） ====================
+  MsgGuildListReq = 801;          // 查询本区公会列表或自身公会详情请求
+  MsgGuildListResp = 802;         // 公会列表与详情响应
+  MsgGuildCreateReq = 803;        // 创建公会请求
+  MsgGuildCreateResp = 804;       // 创建公会响应
+  MsgGuildJoinReq = 805;          // 申请加入公会请求
+  MsgGuildJoinResp = 806;         // 申请加入公会响应
+  MsgGuildLeaveReq = 807;         // 退出或解散公会请求
+  MsgGuildLeaveResp = 808;        // 退出或解散公会响应
+  MsgGuildManageReq = 809;        // 公会审批/踢人/升职/改公告/转让请求
+  MsgGuildManageResp = 810;       // 公会管理操作响应
+  MsgGuildDonateReq = 811;        // 公会每日捐献请求
+  MsgGuildDonateResp = 812;       // 公会每日捐献响应
+  MsgGuildTechUpgradeReq = 813;   // 公会科技升级请求
+  MsgGuildTechUpgradeResp = 814;  // 公会科技升级响应
+
+  MsgGuildUpdatePush = 850;       // 公会成员与信息变动实时推送
+
+  // ==================== 900~999 跨服组队（Center.TeamActor） ====================
+  MsgTeamListReq = 901;           // 查询队伍大厅列表请求
+  MsgTeamListResp = 902;          // 查询队伍大厅列表响应
+  MsgTeamCreateReq = 903;         // 创建队伍请求
+  MsgTeamCreateResp = 904;        // 创建队伍响应
+  MsgTeamJoinReq = 905;           // 加入指定队伍请求
+  MsgTeamJoinResp = 906;          // 加入指定队伍响应
+  MsgTeamLeaveReq = 907;          // 退出当前队伍请求
+  MsgTeamLeaveResp = 908;         // 退出当前队伍响应
+  MsgTeamManageReq = 909;         // 队伍踢人/转让队长/邀请/回应邀请请求
+  MsgTeamManageResp = 910;        // 队伍管理操作响应
+
+  MsgTeamUpdatePush = 950;        // 队伍成员变动实时推送
+  MsgTeamInvitePush = 952;        // 收到入队邀请推送
+
+  // ==================== 1000~1099 好友黑名单与多频道聊天 ====================
+  MsgFriendListReq = 1001;        // 查询好友/黑名单/申请列表请求
+  MsgFriendListResp = 1002;       // 查询好友列表响应
+  MsgFriendActionReq = 1003;      // 好友申请/同意/删除/拉黑/赠礼请求
+  MsgFriendActionResp = 1004;     // 好友操作响应
+  MsgChatSendReq = 1005;          // 发送多频道聊天消息请求
+  MsgChatSendResp = 1006;         // 发送聊天消息响应
+  MsgChatHistoryReq = 1007;       // 拉取频道聊天历史请求
+  MsgChatHistoryResp = 1008;      // 拉取频道聊天历史响应
+
+  MsgChatMessagePush = 1050;      // 新聊天消息推送
+  MsgSystemMarqueePush = 1052;    // 全服跑马灯系统公告推送
+
+  // ==================== 1100~1199 拍卖行（Center.AuctionActor）与多页签商城 ====================
+  MsgAuctionListReq = 1101;       // 检索本区拍卖行商品列表请求
+  MsgAuctionListResp = 1102;      // 拍卖行商品列表响应
+  MsgAuctionSellReq = 1103;       // 上架非绑定物品至拍卖行请求
+  MsgAuctionSellResp = 1104;      // 拍卖行上架响应
+  MsgAuctionBidOrBuyReq = 1105;   // 拍卖行竞拍加价或一口价直购请求
+  MsgAuctionBidOrBuyResp = 1106;  // 拍卖行竞拍或一口价响应
+  MsgAuctionCancelReq = 1107;     // 下架本人未成交拍品请求
+  MsgAuctionCancelResp = 1108;    // 下架拍品响应
+  MsgShopListReq = 1109;          // 查询多页签商城货架与限购请求
+  MsgShopListResp = 1110;         // 商城货架响应
+  MsgShopBuyReq = 1111;           // 商城购买物品请求
+  MsgShopBuyResp = 1112;          // 商城购买响应
+
+  MsgShopListPush = 1150;         // 商城货架状态同步推送
+
+  // ==================== 1200~1299 邮件与运营活动（签到/七日/活跃度/战令） ====================
+  MsgMailListReq = 1201;          // 获取邮件列表请求
+  MsgMailListResp = 1202;         // 获取邮件列表响应
+  MsgMailClaimReq = 1203;         // 领取邮件附件（支持一键领取）请求
+  MsgMailClaimResp = 1204;        // 领取邮件附件响应
+  MsgMailDeleteReq = 1205;        // 删除已读已领邮件请求
+  MsgMailDeleteResp = 1206;       // 删除邮件响应
+  MsgActivityClaimReq = 1207;     // 领取签到/七日/活跃度/战令奖励请求
+  MsgActivityClaimResp = 1208;    // 领取活动奖励响应
+
+  MsgMailNewPush = 1250;          // 收到新系统或交易邮件推送
+
+  // ==================== 1300~1399 多维排行榜与分类 GM ====================
+  MsgRankListReq = 1301;          // 查询本服或跨服多维排行榜请求
+  MsgRankListResp = 1302;         // 排行榜查询响应
+  MsgGmListReq = 1303;            // 拉取分类 GM 指令清单请求
+  MsgGmListResp = 1304;           // 分类 GM 指令清单响应
+  MsgGmCommandReq = 1305;         // 执行 GM 调试指令请求
+  MsgGmCommandResp = 1306;        // 执行 GM 调试指令响应
+}

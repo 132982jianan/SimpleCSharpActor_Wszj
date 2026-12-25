@@ -1,0 +1,18 @@
+<module name="">
+  <table name="TbGlobalConfig" value="GlobalConfig" mode="one" input="GlobalConfig.csv" readSchemaFromFile="true" group="c,s" comment="全局常量配置"/>
+  <table name="TbProfessionConfig" value="ProfessionConfig" index="id" mode="map" input="ProfessionConfig.csv" readSchemaFromFile="true" group="c,s" comment="职业基础配置"/>
+  <table name="TbRoleLevelConfig" value="RoleLevelConfig" index="level" mode="map" input="RoleLevelConfig.csv" readSchemaFromFile="true" group="c,s" comment="角色等级成长配置"/>
+  <table name="TbMapConfig" value="MapConfig" index="mapId" mode="map" input="MapConfig.csv" readSchemaFromFile="true" group="c,s" comment="地图与分线配置"/>
+  <table name="TbSkillConfig" value="SkillConfig" index="id" mode="map" input="SkillConfig.csv" readSchemaFromFile="true" group="c,s" comment="技能配置"/>
+  <table name="TbEffectConfig" value="EffectConfig" index="id" mode="map" input="EffectConfig.csv" readSchemaFromFile="true" group="c,s" comment="原子效果配置"/>
+  <table name="TbBuffConfig" value="BuffConfig" index="id" mode="map" input="BuffConfig.csv" readSchemaFromFile="true" group="c,s" comment="Buff 生命周期配置"/>
+  <table name="TbTalentConfig" value="TalentConfig" index="id" mode="map" input="TalentConfig.csv" readSchemaFromFile="true" group="c,s" comment="职业天赋配置"/>
+  <table name="TbMonsterConfig" value="MonsterConfig" index="id" mode="map" input="MonsterConfig.csv" readSchemaFromFile="true" group="c,s" comment="怪物与 Boss 配置"/>
+  <table name="TbItemConfig" value="ItemConfig" index="itemId" mode="map" input="ItemConfig.csv" readSchemaFromFile="true" group="c,s" comment="道具基础配置"/>
+  <table name="TbEquipConfig" value="EquipConfig" index="itemId" mode="map" input="EquipConfig.csv" readSchemaFromFile="true" group="c,s" comment="装备属性与套装配置"/>
+  <table name="TbGrowthConfig" value="GrowthConfig" index="id" mode="map" input="GrowthConfig.csv" readSchemaFromFile="true" group="c,s" comment="宠物坐骑翅膀神器时装称号成就科技配置"/>
+  <table name="TbQuestConfig" value="QuestConfig" index="questId" mode="map" input="QuestConfig.csv" readSchemaFromFile="true" group="c,s" comment="任务配置"/>
+  <table name="TbDungeonConfig" value="DungeonConfig" index="dungeonId" mode="map" input="DungeonConfig.csv" readSchemaFromFile="true" group="c,s" comment="副本爬塔竞技场世界Boss配置"/>
+  <table name="TbShopConfig" value="ShopConfig" index="shopItemId" mode="map" input="ShopConfig.csv" readSchemaFromFile="true" group="c,s" comment="多页签商城配置"/>
+  <table name="TbRankConfig" value="RankConfig" index="rankId" mode="map" input="RankConfig.csv" readSchemaFromFile="true" group="c,s" comment="多维排行榜配置"/>
+</module>

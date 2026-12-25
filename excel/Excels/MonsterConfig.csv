@@ -1,0 +1,11 @@
+##var,id,name,level,hp,attack,armorP,armorM,moveSpeed,aggroRadius,leashRadius,expReward,goldReward,dropItemId,dropRatePct,skillIds,isBoss,isDummy,respawnSec
+##type,int,string,int,int,int,int,int,int,float,float,long,long,int,int,"(list#sep=|),int",bool,bool,int
+##,怪物ID,名称,等级,血量,攻击,物防,法防,移速,警戒半径,拉脱半径,经验奖励,金币奖励,掉落道具ID,掉率千分比,技能列表,是否Boss,是否木桩,复活秒
+,1000,主城战斗木桩,1,100000,0,20,20,0,0,0,0,0,0,0,,false,true,5
+,1001,翡翠史莱姆,3,900,55,20,20,300,10,22,80,45,2001,400,9001,false,false,10
+,1002,森林狼人,6,1500,85,35,30,360,12,24,140,80,3001,350,9001,false,false,12
+,1003,暗影卫士,10,2600,125,55,45,350,12,26,260,140,2002,450,9001,false,false,15
+,1004,黑曜石魔像,15,4200,175,80,65,320,14,28,420,220,3002,350,9001,false,false,18
+,1005,熔岩领主精英,20,8500,260,100,90,340,15,30,900,450,2101,500,9001|9002,true,false,30
+,2001,深渊魔龙(本服Boss),25,35000,380,120,110,360,18,35,3000,1500,3003,1000,9001|9002,true,false,120
+,2002,毁灭龙皇(跨服Boss),35,60000,520,150,140,380,20,40,6000,3000,3004,1000,9001|9002,true,false,180
